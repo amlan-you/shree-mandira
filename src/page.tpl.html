@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shree Mandira, Puri: 3D block-out</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#d9c7ad;font-family:'Inter',system-ui,-apple-system,Segoe UI,sans-serif;color:#2a2420}
+  canvas{display:block}
+  #ui{position:fixed;left:20px;top:18px;max-width:340px;pointer-events:none}
+  #ui h1{margin:0;font:600 22px/1.2 Georgia,'Times New Roman',serif;color:#fff;text-shadow:0 1px 8px rgba(40,20,0,.55)}
+  #ui p{margin:6px 0 0;font-size:12.5px;line-height:1.45;color:#fff;text-shadow:0 1px 6px rgba(40,20,0,.7)}
+  .bar{position:fixed;display:flex;gap:6px;padding:6px;border-radius:12px;background:rgba(250,246,238,.86);backdrop-filter:blur(8px);box-shadow:0 4px 20px rgba(60,30,0,.18)}
+  #views{left:50%;bottom:18px;transform:translateX(-50%)} #light{right:18px;top:18px}
+  button{border:0;background:transparent;font:500 13px/1 inherit;font-family:inherit;color:#4a3d33;padding:9px 12px;border-radius:8px;cursor:pointer}
+  button:hover{background:rgba(169,72,35,.08)} button.on{background:#a94823;color:#fff}
+  #labels{position:fixed;inset:0;pointer-events:none}
+  .lab{position:absolute;left:0;top:0;font-size:12px;font-weight:600;color:#fff;white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.85)}
+  .lab::after{content:'';display:block;width:1px;height:14px;margin:2px auto 0;background:rgba(255,255,255,.8)}
+  .lab.main{font-size:14px} .lab.small{font-weight:500;font-size:11px;opacity:.92}
+  #credit{position:fixed;right:18px;bottom:22px;max-width:360px;text-align:right;font-size:10px;line-height:1.35;color:#fff;opacity:.85;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+  #hint{position:fixed;left:20px;bottom:22px;font-size:11.5px;color:#fff;text-shadow:0 1px 5px rgba(0,0,0,.7)}
+  /* phones: title at the top, light switches under it, views along the bottom (scrolls sideways if needed) */
+  @media (max-width:700px){
+    #ui{left:14px;top:calc(12px + env(safe-area-inset-top));max-width:calc(100vw - 28px)} #ui h1{font-size:19px} #ui p{display:none}
+    #light{left:12px;right:auto;top:calc(48px + env(safe-area-inset-top));transform:none;gap:2px;padding:4px}
+    #views{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));transform:none;gap:2px;padding:4px;overflow-x:auto;justify-content:space-between;scrollbar-width:none}
+    #views::-webkit-scrollbar{display:none}
+    button{padding:9px 10px;font-size:12.5px;white-space:nowrap} .xl{display:none}
+    #hint,#credit{display:none} .lab.small{display:none}
+  }
+</style>
+<script type="importmap">{"imports":{"three":"__THREE__","three/addons/":"__ADDONS__"}}</script>
+</head><body>
+<div id="labels" hidden></div>
+<div id="ui"><h1>Shree Mandira, Puri</h1><p>A 3D block-out of the whole complex at true scale, built from published measurements and a satellite trace. The vimana is the carved model from the VR darshan. Every surface is drawn in code, in colours taken from photos and published descriptions of the temple and the Parikrama.</p></div>
+<div class="bar" id="light"><button data-light="sunrise">Sunrise</button><button data-light="midday">Midday</button><button data-light="evening">Evening</button><button id="names">Names</button></div>
+<div class="bar" id="views"><button data-view="overview">Overview</button><button data-view="approach"><span class="xl">From </span>Bada Danda</button><button data-view="simha">Simhadwara</button><button data-view="temple"><span class="xl">Main </span>Temple</button><button data-view="tower">Vimana</button><button data-view="plan">Plan</button></div>
+<div id="credit">Imagery-based plan: Esri.</div>
+<div id="hint">Drag to orbit · right-drag to pan · scroll to zoom</div>
+<script type="application/json" id="plan">__PLAN__</script>
+<script type="application/octet-stream" id="temple-glb">__GLB__</script>
+<script type="application/json" id="statues">__STATUES__</script>
+<script type="application/json" id="people">__PEOPLE_DATA__</script>
+<script type="application/json" id="photos">__PHOTOS__</script>
+<script type="application/json" id="sg">__SG__</script>
+<script type="module">
+__APP__
+</script>
+</body></html>
