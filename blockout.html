@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Shree Mandira, Puri: 3D block-out</title>
+<style>html,body{margin:0;height:100%;background:#000;color:#e9dfd2;font:400 15px/1.4 Georgia,'Times New Roman',serif}body{display:flex;align-items:center;justify-content:center;letter-spacing:.04em}</style></head>
+<body><div id="boot">Preparing the temple for your darshan…</div>
+<script>
+// The page and its large data are kept as separate files (GitHub's upload limits), fetched together and put back into one page here.
+(async () => {
+  const get = p => fetch(p).then(r => { if (!r.ok) throw new Error(p + ' (' + r.status + ')'); return r.text(); });
+  const [shell, glb, statues, people, sg1, sg2, sg3] = await Promise.all(['pages/blockout.html', 'data/glb.txt', 'data/statues.json', 'data/people.json', 'data/sg_1.txt', 'data/sg_2.txt', 'data/sg_3.txt'].map(get));
+  const page = shell.replace('%%GLB%%', () => glb).replace('%%STATUES%%', () => statues).replace('%%PEOPLE%%', () => people).replace('%%SG%%', () => sg1 + sg2 + sg3);
+  document.open(); document.write(page); document.close();
+})().catch(e => { document.getElementById('boot').textContent = 'Could not load the temple: ' + e.message; });
+</script></body></html>
