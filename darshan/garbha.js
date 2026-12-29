@@ -12,7 +12,28 @@ import { wrapSudarshan } from './wraps.js';
 import { buildDoors } from './doors.js';
 import { buildSmog } from './smog.js';
 import { buildIdols } from './idols.js';
-import SET from './set_glb.js';
+// (29 Dec) the deities' set: on a headset (Quest 2) the baked light set of the VR darshan (simpler shapes, the detail in normal maps,
+// 4.9 MB), otherwise the full set; loaded only when the sanctum is built
+const loadSet = () => window.__VR_LITE
+  ? Promise.all(['./set_lite_1.bin', './set_lite_2.bin'].map(p => fetch(new URL(p, import.meta.url)).then(r => { if (!r.ok) throw new Error(p + ' ' + r.status); return r.arrayBuffer(); })))
+      .then(([a, b]) => { const u = new Uint8Array(a.byteLength + b.byteLength); u.set(new Uint8Array(a), 0); u.set(new Uint8Array(b), a.byteLength); return u.buffer; })   // in two halves: GitHub's upload takes files of under 4 MB
+  : import('./set_glb.js').then(m => { const bs = atob(m.default), b = new Uint8Array(bs.length); for (let i = 0; i < bs.length; i++) b[i] = bs.charCodeAt(i); return b.buffer; });
+// (from the VR page) on the headset, plain lit materials, except gold, gems and the polished Ratnavedi, which keep their shine
+function liteMaterials(G, keep) {
+  const cache = new Map();
+  const conv = m => {
+    if (!m || !m.isMeshStandardMaterial) return m;
+    if (/^(Gold|Gem)/.test(m.name) || m.metalness >= 0.6 || keep.has(m)) return m;
+    const n = new THREE.MeshLambertMaterial({ name: m.name, map: m.map, color: m.color, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity,
+      transparent: m.transparent, opacity: m.opacity, side: m.side, alphaTest: m.alphaTest, vertexColors: m.vertexColors, depthWrite: m.depthWrite });
+    if (m.metalness > 0.3 && m.envMap) { n.envMap = m.envMap; n.combine = THREE.MixOperation; n.reflectivity = 0.35 * m.metalness; }
+    if (m.onBeforeCompile && m.onBeforeCompile.toString().includes('vWY')) n.onBeforeCompile = m.onBeforeCompile;
+    if (m.normalMap) { n.normalMap = m.normalMap; n.normalScale = m.normalScale.clone(); if (m.userData.nrmUV2) { n.userData.aoA = m.userData.aoA; nrmUV2(n); } }
+    return n;
+  };
+  const one = m => { if (!cache.has(m)) cache.set(m, conv(m)); return cache.get(m); };
+  G.traverse(o => { if (!o.isMesh || !o.material) return; o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); o.castShadow = o.receiveShadow = false; });
+}
 
 function nrmUV2(m) {   // (from the VR page) the baked normal map reads the second UV set
   m.userData.nrmUV2 = true;
@@ -93,8 +114,7 @@ export function buildGarbha({ renderer, camera, front, floor, jv, closed = false
     const ORDER = ['Balabhadra', 'Subhadra', 'Jagannath', 'Sudarshan'], GAP0 = FT, GAP = 0.2 * FT, BUFFER = FT;
     const CYL_H = 18 * 0.0254, CYL_K = { Balabhadra: 0.75, Subhadra: 0.75, Jagannath: 0.75, Sudarshan: 2 };
     const ARM = 1.134 / 1.048, SCALE = { Balabhadra: ARM, Subhadra: ARM, Jagannath: 1, Sudarshan: 0.81 };
-    const bs = atob(SET), b = new Uint8Array(bs.length); for (let i = 0; i < bs.length; i++) b[i] = bs.charCodeAt(i);   // a plain loop: several times faster than Array.from with a callback
-    new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(b.buffer, '', g => {
+    loadSet().then(buf => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', g => {
       const wrap = []; g.scene.traverse(n => { if (n.name && !n.isMesh && n.children.length === 1 && n.parent && n.parent !== g.scene) wrap.push(n); });
       for (const n of wrap) { n.children[0].name = n.name; n.name = n.name + '_holder'; }
       const figs = [];
@@ -217,8 +237,9 @@ export function buildGarbha({ renderer, camera, front, floor, jv, closed = false
       for (const d of JD.doors) for (const l of d.leaves) l.pivot.rotation.y = -l.sd * THREE.MathUtils.degToRad(98);
       solids.push(...JD.colliders);
       JG.updateMatrixWorld(true);
+      if (window.__VR_LITE) { const keep = new Set(); rv.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => keep.add(m)); }); liteMaterials(G, keep); liteMaterials(JG, keep); }
       let tPrev = null;
       resolve({ group: G, jv: JG, lights, solids, shadowLights, doors: DR, update(t) { props.update(t); smog.update(t); DR.update(t, tPrev === null ? 0 : Math.min(0.1, t - tPrev)); tPrev = t; } });
-    }, e => reject(e));
+    }, e => reject(e))).catch(e => reject(e));
   });
 }
