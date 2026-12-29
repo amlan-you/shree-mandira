@@ -239,7 +239,10 @@ const J = (() => {
 
   // ---- the headset ----
   renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor');
-  try { renderer.xr.setFramebufferScaleFactor(MOBILE ? 0.7 : 0.85); } catch (e) {}
+  try { renderer.xr.setFramebufferScaleFactor(window.__lite ? 0.7 : MOBILE ? 0.7 : 0.85); } catch (e) {}
+  // on a headset's own browser, while the black start screen is up, draw two frames a second, not seventy: the building stays responsive
+  window.__liteSkip = now => { if (S.phase !== 'wait' || renderer.xr.isPresenting) return false; if (now - (S.lastDraw || 0) < 500) return true; S.lastDraw = now; return false; };
+  renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); note('the graphics memory ran out (WebGL context lost)'); }, false);
   renderer.xr.addEventListener('sessionstart', () => {
     try { renderer.xr.setFoveation(1); } catch (e) {}
     { const m = window.__skyMatRef && window.__skyMatRef(); if (m) { m.toneMapped = true; m.needsUpdate = true; } }
@@ -249,7 +252,7 @@ const J = (() => {
   });
   renderer.xr.addEventListener('sessionend', () => {
     const p = window.__eyeW ? window.__eyeW.clone() : rig.position.clone().add(new THREE.Vector3(0, 1.6, 0));
-    { const m = window.__skyMatRef && window.__skyMatRef(); if (m) { m.toneMapped = false; m.needsUpdate = true; } }
+    { const m = window.__skyMatRef && window.__skyMatRef(); if (m && !window.__lite) { m.toneMapped = false; m.needsUpdate = true; } }
     scene.add(camera); window.__eyeW = null; veil.visible = false; camera.position.copy(p); camera.rotation.set(0, S.phase === 'free' ? FP.yaw : S.yaw, 0, 'YXZ');
     if (S.phase === 'free') FP.set(p.x, p.y - 1.6, p.z, FP.yaw, 0);
   });

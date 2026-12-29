@@ -121,16 +121,21 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 #endif`;
 
 /* ---------- renderer, scene ---------- */
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
+// (29 Dec, "on VR everything fell apart") a standalone headset (Quest, Pico) gets a light page: no screen effects (they are drawn
+// straight, as in the headset itself), the phone-sized scene, no kept drawing buffer, one pixel per pixel. ?lite=1 / ?lite=0 force it
+const QL = new URLSearchParams(location.search).get('lite');
+const LITE = QL !== null ? QL === '1' : /OculusBrowser|Quest|Pico|Wolvic|VR Safari/i.test(navigator.userAgent);
+window.__lite = LITE; if (LITE) window.__VR_LITE = true;   // the sanctum's modules read this when they load: the VR darshan's headset build
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: !LITE, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
 // phones and tablets get a lighter scene: lower resolution, smaller shadows, fewer people, simpler trees
 const QM = new URLSearchParams(location.search).get('mobile');   // ?mobile=1 or ?mobile=0 forces either
-const MOBILE = QM !== null ? QM === '1' : (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) || Math.max(screen.width, screen.height) < 900;
+const MOBILE = QM !== null ? QM === '1' : LITE || (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) || Math.max(screen.width, screen.height) < 900;
 window.__mobile = MOBILE;
-renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));
+renderer.setPixelRatio(LITE ? 1 : Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = !LITE; renderer.shadowMap.type = THREE.PCFSoftShadowMap;   // no shadows on a headset's own browser
 // (28 Dec, round 2) the sun does not move, so its shadow map is drawn only when something changes (time of day, a model arriving),
 // not every frame: that pass drew every triangle in the scene a second time, half the cost of a frame
 renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
@@ -2387,7 +2392,7 @@ void main() {
   // (29 Dec) tone mapping is switched on for these only in a headset, which draws the sky straight to its screens: three of this
   // version tone-maps into the page's own buffers too, and doing it there twice took the evening glow off the sky
 }`;
-const skyMat = new THREE.ShaderMaterial({ vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+const skyMat = new THREE.ShaderMaterial({ vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: LITE,
   uniforms: { uSun: { value: new THREE.Vector3() }, uHorizon: { value: new THREE.Color() }, uZenith: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() },
     uCloudLit: { value: new THREE.Color() }, uCloudDark: { value: new THREE.Color() }, uGround: { value: new THREE.Color() }, uCover: { value: 0.5 }, uTime: { value: 0 }, uPow: { value: 0.55 } } });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(4500, 48, 24), skyMat); sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
@@ -2615,7 +2620,7 @@ function frame(now) {
   if (window.__fp) { window.__fp.update((now - (frame.t || now)) / 1000); frame.t = now; } else { controls.update(); keepAboveGround(); }
   if (scene.fog) scene.fog.density = LIGHT.fogD * THREE.MathUtils.clamp(1 - (camera.position.y - 60) / 600, 0.25, 1);
   const F = window.__flag; if (F) { const p = F.flag.geometry.attributes.position, b = F.base, s = now * 0.003; for (let i = 0; i < p.count; i++) { const x = b[i * 3], y = b[i * 3 + 1]; p.setZ(i, Math.sin(x * 0.7 - s * 2.4) * 0.45 * (x / 12) + Math.sin(x * 1.8 - s * 3.7 + y) * 0.1 * (x / 12)); p.setY(i, y - (x / 12) ** 2 * 1.2); } p.needsUpdate = true; F.flag.geometry.computeVertexNormals(); }
-  if (renderer.xr.isPresenting) { interiorLight(); if (window.__eyeW) sky.position.copy(window.__eyeW); skyMat.uniforms.uTime.value = now / 1000; renderer.render(scene, camera); return; }   // a headset: drawn straight to its screens, no screen effects
+  if (renderer.xr.isPresenting || LITE) { if (LITE && window.__liteSkip && window.__liteSkip(now)) return; interiorLight(); if (window.__eyeW) sky.position.copy(window.__eyeW); skyMat.uniforms.uTime.value = now / 1000; const ex0 = renderer.toneMappingExposure; if (window.__sanctum) renderer.toneMappingExposure = ex0 * 0.5; renderer.render(scene, camera); renderer.toneMappingExposure = ex0; return; }   // the sanctum's lamps were set for the screen pass, which dims them: half the exposure drawn straight   // a headset: drawn straight to its screens, no screen effects
   interiorLight(); POST.render(); drawLabels();
 }
 window.__gmask = buildGroundMask();
