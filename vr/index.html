@@ -321,7 +321,7 @@ stageT('Bringing the deities');
     stageT('Raising the temple'); route = await buildRoute(renderer); window.__route = route;
     { const nr = []; for (const g of [hall.group, room.group, ...DR.doors.map(d => d.group)]) g.traverse(o => { if (o.isMesh) nr.push(o); });
       scene.add(route.group); prepare(); reveal(); route.warm(renderer, scene, camera); route.stage(-1);
-      nav.setMode('walk'); journey = setupJourney({ renderer, scene, camera, route, hall, nav, doors: DR, near: nr, PATH }); window.__journey = journey; }
+      nav.setMode('walk'); journey = setupJourney({ renderer, scene, camera, route, hall, nav, doors: DR, near: nr, PATH, onFree: () => { window.__showAll = true; setTimeout(() => { window.__showAll = false; }, 150); } }); window.__journey = journey; }
     const J$ = id => document.getElementById(id); let entering = false;
     J$('jload').hidden = true; J$('jbtns').hidden = false; nav.xrOK.then(ok => { J$('jvr').hidden = !ok; });
     J$('jgo').onclick = () => { try { navigator.vibrate && navigator.vibrate(18); } catch (e) {} audio(); journey.begin(); };
