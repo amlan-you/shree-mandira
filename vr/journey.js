@@ -43,9 +43,9 @@ export function setupJourney({ renderer, scene, camera, route, hall, nav, doors,
   const title = t => { const k = t < 2.5 ? 0 : t < 3.5 ? smooth(t - 2.5) : t < 5.5 ? 1 : 1 - smooth(t - 5.5); css('jtitle', 'opacity', XR() ? 0 : k); card.visible = XR() && k > 0; card.material.opacity = k; };
   const hazeAt = (x, z) => { const hall = smooth((x - 17) / 4) + smooth((Math.abs(z) - 12) / 3), gate = smooth(Math.abs(x - 108.8) / 5); route.uni.haze.value = Math.min(1, x < 19 ? hall : 1) * (x > 100 && x < 116 ? gate : 1); };
 
-  function begin() { route.group.visible = true; S.k = keys(); S.phase = 'intro'; S.t0 = performance.now() / 1000; S.look.yaw = S.look.pitch = 0; S.jumped = false; stage(0); foveate(0.5); route.uni.haze.value = 1; nav.setRide(update); nav.hush(true); $('jstart').classList.add('gone'); show('jskip', true); show('jctl', true); }
+  function begin() { route.uni.rs.value = 0.5 / 261; route.group.visible = true; S.k = keys(); S.phase = 'intro'; S.t0 = performance.now() / 1000; S.look.yaw = S.look.pitch = 0; S.jumped = false; stage(0); foveate(0.5); route.uni.haze.value = 1; nav.setRide(update); nav.hush(true); $('jstart').classList.add('gone'); show('jskip', true); show('jctl', true); }
   function skip() { if (!['intro', 'fly', 'glide'].includes(S.phase)) return; S.phase = 'skipping'; S.t0 = performance.now() / 1000; show('jskip', false); }
-  function free() {
+  function free() { route.uni.rs.value = 260.5 / 261;
     S.phase = 'free'; vu.uVig.value = 0; vu.uFade.value = 0; veil.visible = false; card.visible = false; show('jskip', false); stage(27); lens(0.05, 1500); foveate(1);
     const p = walk.getPointAt(1); w.set(p.x, p.y + 1.6, p.z).applyMatrix4(toW); if (XR()) nav.dolly.position.y = 0; nav.setRide(null); nav.hush(false); nav.place(w, nav.startYaw); if (onFree) onFree(); }
   function restart() { for (const d of doors.doors) doors.close(d); css('jblack', 'opacity', XR() ? 0 : 1); vu.uFade.value = 1; begin(); }
@@ -58,7 +58,7 @@ export function setupJourney({ renderer, scene, camera, route, hall, nav, doors,
     if (S.phase === 'intro') { const f = 1 - smooth(t / 2.5); css('jblack', 'opacity', xr ? 0 : f); vu.uFade.value = f; title(t); put(V(a.p), a.yaw, a.pitch, a.fov); if (t > 5.5) { S.phase = 'fly'; S.t0 = now; } return; }
     if (S.phase === 'fly') {
       title(5.5 + t); const T = xr ? 30 : 22, ve = xr ? VX : VW, m = Math.min(2.5, ve * T / flyL), q = Math.min(1, t / T), u = Math.min(1, (-2 * q ** 3 + 3 * q * q) + (q ** 3 - q * q) * m);   // starts from rest, ends at walking pace
-      vu.uVig.value = 0.6 * Math.sin(Math.PI * q); const p = fly.getPointAt(u); stage(Math.min(7, Math.floor(u * 8))); hazeAt(p.x, p.z);
+      vu.uVig.value = 0.6 * Math.sin(Math.PI * q); const p = fly.getPointAt(u); route.uni.rs.value = (0.5 + 80 * u) / 261; stage(Math.min(7, Math.floor(u * 8))); hazeAt(p.x, p.z);
       S.yaw = herm(a.yaw, b.yaw, c.yaw, u, u2); S.pitch = herm(a.pitch, b.pitch, c.pitch, u, u2); put(p, S.yaw, S.pitch, herm(a.fov, b.fov, c.fov, u, u2));
       if (t >= T) { S.phase = 'glide'; S.t0 = now - 10; S.s = 0; S.v = ve; } return; }
     if (S.phase === 'glide') {
@@ -66,12 +66,12 @@ export function setupJourney({ renderer, scene, camera, route, hall, nav, doors,
       const pace = (1 - 0.2 * inH) * (0.55 + 0.45 * smooth((dG - 3) / 9)), tw = turn[Math.min(turn.length - 1, Math.round((S.s + 2) / 0.5))] || 0;
       const want = vm * Math.min(smooth(t / 3.5) + 0.04, Math.max(0.45, pace * (1 - 0.35 * smooth(tw / 1.1))), Math.max(0.05, Math.sqrt(Math.max(0, left) / 6)));
       S.v += (Math.min(vm, want) - S.v) * Math.min(1, dt * 1.2); S.s = Math.min(L, S.s + S.v * dt); vu.uVig.value = clamp(S.v / vm, 0, 1) * 0.45;
-      const u = S.s / L, p = walk.getPointAt(u), ah = walk.getPointAt(Math.min(1, u + 4 / L)); stage(8 + Math.min(19, Math.floor(u * 20))); hazeAt(p.x, p.z);
+      const u = S.s / L, p = walk.getPointAt(u), rr = route.uni.rs.value = (81.5 + 179 * u) / 261, ah = walk.getPointAt(Math.min(1, u + 4 / L)); stage(8 + Math.min(19, Math.floor(u * 20))); hazeAt(p.x, p.z);
       let yw = Math.atan2(-(ah.x - p.x), -(ah.z - p.z)); const nr = smooth(1 - left / 9); yw = lerpAng(yw, Math.PI / 2, nr); if (left < 0.6 || !isFinite(yw)) yw = lerpAng(S.yaw, Math.PI / 2, 1);
       S.yaw = lerpAng(S.yaw, yw, Math.min(1, dt * 1.4)); S.pitch += ((-0.035 + 0.075 * nr) - S.pitch) * Math.min(1, dt * 1.2); p.y += 1.6; put(p, S.yaw, S.pitch, c.fov);
       if (left < 0.01) free(); return; }
     if (S.phase === 'skipping') { const f = t < 0.6 ? smooth(t / 0.6) : 1 - smooth((t - 0.9) / 0.8); css('jblack', 'opacity', xr ? 0 : f); vu.uFade.value = f; vu.uVig.value = 0; css('jtitle', 'opacity', 0); card.visible = false;
-      if (t >= 0.6 && !S.jumped) { S.jumped = true; stage(27); hazeAt(-26, 0); } if (S.jumped) { const p = walk.getPointAt(1); p.y += 1.6; put(p, Math.PI / 2, 0, c.fov); } if (t > 1.7) { css('jblack', 'opacity', 0); free(); } }
+      if (t >= 0.6 && !S.jumped) { S.jumped = true; route.uni.rs.value = 260.5 / 261; stage(27); hazeAt(-26, 0); } if (S.jumped) { const p = walk.getPointAt(1); p.y += 1.6; put(p, Math.PI / 2, 0, c.fov); } if (t > 1.7) { css('jblack', 'opacity', 0); free(); } }
   }
   // once free: the way behind you is drawn only when it could be in view
   function after() { if (S.phase !== 'free') return; camera.getWorldPosition(eye).applyMatrix4(inv); camera.getWorldDirection(dir).transformDirection(inv); const see = !(dir.x < -0.62 && eye.x < -15); if (route.group.visible !== see) route.group.visible = see; }

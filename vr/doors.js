@@ -1,7 +1,7 @@
 // Kala Hata dwara: the metal-clad double doors and their carved stone frame, built for both doorways of the room
 // (Amlan's reference images, 24 Dec 2026). The doors start closed; a knock opens them inward onto the darshan.
 import * as THREE from 'three';
-import { DOOR } from './walls.js?v=4';
+import { DOOR } from './walls.js?v=7';
 import * as TX from '../darshan/door_tex.js';
 
 const loader = new THREE.TextureLoader();
