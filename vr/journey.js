@@ -17,13 +17,16 @@ export function setupJourney({ renderer, scene, camera, route, hall, nav, doors,
     return [{ p: a, ...dirOf(a, [-30, 24, 2]), fov: fA }, { p: b, ...dirOf(b, [-42, 48, 0]), fov: fA }, { yaw: Math.PI / 2, pitch: -0.04, fov: fB }]; };
   const V = a => new THREE.Vector3(...a);
   const walk = new THREE.CatmullRomCurve3(PATH.map(V), false, 'centripetal'); walk.arcLengthDivisions = 1200; const L = walk.getLength();
-  const turn = []; for (let s = 0; s <= L; s += 0.5) { const a = walk.getTangentAt(Math.max(0, s - 3) / L), b = walk.getTangentAt(Math.min(L, s + 3) / L); turn.push(Math.acos(clamp((a.x * b.x + a.z * b.z) / Math.max(1e-6, Math.hypot(a.x, a.z) * Math.hypot(b.x, b.z)), -1, 1))); }
   // which way to face on the walk: the path's own heading, averaged over a few metres and leaning a metre ahead, so every turn begins early and
   // stays slow; it starts and ends facing the temple. FACE[i] is at i / 10 metres
   const FACE = (() => { const n = Math.ceil(L * 10) + 1, h = []; let last = Math.PI / 2; for (let i = 0; i < n; i++) { const t = walk.getTangentAt(Math.min(1, i / 10 / L)); let a = Math.atan2(-t.x, -t.z); while (a - last > Math.PI) a -= 2 * Math.PI; while (a - last < -Math.PI) a += 2 * Math.PI; h.push(last = a); }
     const W = []; for (let k = -120; k <= 120; k++) W.push(Math.exp(-((k / 10 - 1) ** 2) / 18)); const sum = W.reduce((a, b) => a + b, 0);
     return h.map((_, i) => { let a = 0; for (let k = -120; k <= 120; k++) { const q = i + k; a += W[k + 120] * (q < 0 ? Math.PI / 2 : q >= n ? Math.PI / 2 : h[q]); } a /= sum; const e = Math.min(1, smooth(i / 60)) * smooth((n - 1 - i) / 60); return Math.PI / 2 + (a - Math.PI / 2) * e; }); })();
   const faceAt = s => { const q = clamp(s * 10, 0, FACE.length - 1.001), i = Math.floor(q); return FACE[i] + (FACE[i + 1] - FACE[i]) * (q - i); };
+  // Amlan's speeds for the walk (30 Dec, his map in Figma, 348:1209): metres along the path, metres a second in the headset; smooth in between,
+  // never above or below the two numbers either side. On a computer everything is 1.6 times as fast
+  const PACE = [[0, 2.0], [12, 1.5], [24, 2.0], [36, 2.4], [48, 2.4], [60, 2.2], [70, 1.5], [84, 2.0], [96, 2.2], [108, 2.2], [120, 1.5], [128, 1.8], [138, 1.5], [150, 1.8], [156, 2.0], [168, 1.6], [L, 1.6]];
+  const paceAt = s => { let i = 0; while (i < PACE.length - 2 && s > PACE[i + 1][0]) i++; const [a, u] = PACE[i], [b, v] = PACE[i + 1]; return u + (v - u) * smooth((s - a) / (b - a)); };
   const fly = new THREE.CatmullRomCurve3([V([305.8, 38.5, -39.4]), V([168, 25, 0]), V([137.6, 6.5, 7.2]), V([128.6, 2.19, 6.7]), V([LAND[0], 1.69, LAND[1]])], false, 'centripetal'), flyL = fly.getLength();
   let u2 = 0; { let bd = 1e9; const q = V([168, 25, 0]); for (let i = 0; i <= 200; i++) { const d = fly.getPointAt(i / 200).distanceTo(q); if (d < bd) { bd = d; u2 = i / 200; } } }
   const S = { phase: 'wait', t0: 0, s: 0, v: 0, yaw: 0, pitch: 0, look: { yaw: 0, pitch: 0 }, stage: -1 };
@@ -73,11 +76,9 @@ export function setupJourney({ renderer, scene, camera, route, hall, nav, doors,
       S.yaw = herm(a.yaw, b.yaw, c.yaw, u, u2); S.pitch = herm(a.pitch, b.pitch, c.pitch, u, u2); put(p, S.yaw, S.pitch, herm(a.fov, b.fov, c.fov, u, u2));
       if (t >= T) { S.phase = 'glide'; S.t0 = now - 10; S.s = 0; S.v = ve; } return; }
     if (S.phase === 'glide') {
-      const vm = xr ? VX : VW, left = L - S.s, here = walk.getPointAt(Math.min(1, (S.s + 3) / L)), inH = smooth((24 - here.x) / 5), dG = Math.hypot(here.x - 8.85, here.z);
-      const pace = (1 - 0.2 * inH) * (0.55 + 0.45 * smooth((dG - 3) / 9)), tw = turn[Math.min(turn.length - 1, Math.round((S.s + 2) / 0.5))] || 0;
-      const rate = Math.abs(faceAt(S.s + 1.5) - faceAt(S.s + 0.5)), slow = xr ? 0.36 / Math.max(0.36, rate * vm) : 1;   // never turned faster than about 20 degrees a second
-      const want = vm * Math.min(slow, smooth(t / 3.5) + 0.04, Math.max(0.45, pace * (1 - 0.35 * smooth(tw / 1.1))), Math.max(0.05, Math.sqrt(Math.max(0, left) / 6)));
-      S.v += (Math.min(vm, want) - S.v) * Math.min(1, dt * 1.2); S.s = Math.min(L, S.s + S.v * dt); vu.uVig.value = Math.min(0.8, clamp(S.v / vm, 0, 1) * 0.45 + rate * S.v * 1.0);
+      const vm = xr ? VX : VW, left = L - S.s, rate = Math.abs(faceAt(S.s + 1.5) - faceAt(S.s + 0.5)), v = paceAt(S.s) * (xr ? 1 : VW / VX);
+      const want = Math.min(v, vm * Math.max(0.05, Math.sqrt(Math.max(0, left) / 6)), xr ? 0.36 / Math.max(1e-6, rate) : 9);   // never turned faster than about 20 degrees a second
+      S.v += (want - S.v) * Math.min(1, dt * 5); S.s = Math.min(L, S.s + S.v * dt); vu.uVig.value = Math.min(0.8, clamp(S.v / vm, 0, 1) * 0.45 + rate * S.v * 1.0);
       const u = S.s / L, p = walk.getPointAt(u), rr = route.uni.rs.value = (81.5 + 179 * u) / 261, ah = walk.getPointAt(Math.min(1, u + 4 / L)); stage(8 + Math.min(19, Math.floor(u * 20))); hazeAt(p.x, p.z);
       let yw = Math.atan2(-(ah.x - p.x), -(ah.z - p.z)); const nr = smooth(1 - left / 9); yw = lerpAng(yw, Math.PI / 2, nr); if (left < 0.6 || !isFinite(yw)) yw = lerpAng(S.yaw, Math.PI / 2, 1);
       S.yaw = lerpAng(S.yaw, yw, Math.min(1, dt * 1.4)); S.pitch += ((-0.035 + 0.075 * nr) - S.pitch) * Math.min(1, dt * 1.2); p.y += 1.6; put(p, S.yaw, S.pitch, c.fov, faceAt(S.s));

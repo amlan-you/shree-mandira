@@ -16,12 +16,41 @@ function baked(lm, scale, tile, tileK, contrast) {
 const buf = async n => { const r = await fetch(D + n); if (!r.ok) throw new Error('could not load ' + n); return new Float32Array(await r.arrayBuffer()); };
 const geo = f => { const n = f.length / 10, g = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(f, 10); const A = (k, s, o) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(ib, s, o)); A('position', 3, 0); A('normal', 3, 3); A('uv', 2, 6); A('uv2', 2, 8); g.userData.n = n; return g; };
 
+// the exit door's two leaves (30 Dec, Amlan): old wood, a frame and carved panels, in place of the plain red boards. They take the light that was
+// baked onto those boards, freed of the red, so they sit in the room as before
+function exitDoor(hall, lh, lw, scale) {
+  const V = [], add = (p, n, u, l) => V.push(...p, ...n, ...u, ...l), W = [10.7, 16.2], Z0 = 12.4, Z1 = 15.1, H = 4.4;
+  for (const x0 of W) {
+    const face = {};   // the two broad sides: light-picture place as a plain function of (z, y)
+    for (let i = 0; i < hall.length; i += 30) {
+      let on = true; for (let k = 0; k < 3; k++) { const x = hall[i + k * 10], z = hall[i + k * 10 + 2]; if (x < x0 - 0.02 || x > x0 + 0.12 || z < Z0 - 0.02 || z > Z1 + 0.02) on = false; }
+      const n = hall[i + 3]; let zs = [hall[i + 2], hall[i + 12], hall[i + 22]]; if (!on || Math.max(...zs) - Math.min(...zs) < 0.001 && Math.abs(zs[0] - Z0) < 0.02) continue;
+      if (Math.abs(n) > 0.9 && !face[n > 0 ? 1 : -1]) { const P = [0, 1, 2].map(k => [hall[i + k * 10 + 2], hall[i + k * 10 + 1], hall[i + k * 10 + 8], hall[i + k * 10 + 9]]), [a, b, c] = P, d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+        face[n > 0 ? 1 : -1] = (z, y) => { const s = ((z - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d, t = ((b[0] - a[0]) * (y - a[1]) - (z - a[0]) * (b[1] - a[1])) / d; return [a[2] + s * (b[2] - a[2]) + t * (c[2] - a[2]), a[3] + s * (b[3] - a[3]) + t * (c[3] - a[3])]; }; }
+      for (let k = 0; k < 30; k += 10) { hall[i + k] = hall[i]; hall[i + k + 1] = hall[i + 1]; hall[i + k + 2] = hall[i + 2]; }   // the red board folds away
+    }
+    const box = (za, zb, ya, yb, xa, xb) => { const q = (A, B, C, D, n) => { const l = face[n[0] < 0 ? -1 : 1], one = p => add(p, n, [(p[2] - Z0) / (Z1 - Z0), p[1] / H], l(Math.min(Z1 - 0.06, Math.max(Z0 + 0.06, p[2])), Math.min(H - 0.06, Math.max(0.06, p[1])))); [A, B, C, A, C, D].forEach(one); };
+      q([xb, ya, zb], [xb, ya, za], [xb, yb, za], [xb, yb, zb], [1, 0, 0]); q([xa, ya, za], [xa, ya, zb], [xa, yb, zb], [xa, yb, za], [-1, 0, 0]);
+      const s = xa + xb > 2 * x0 + 0.1 ? 1 : -1; q([xa, ya, zb], [xb, ya, zb], [xb, yb, zb], [xa, yb, zb], [s * 1e-3, 0, 1]); q([xb, ya, za], [xa, ya, za], [xa, yb, za], [xb, yb, za], [s * 1e-3, 0, -1]); q([xa, yb, zb], [xb, yb, zb], [xb, yb, za], [xa, yb, za], [s * 1e-3, 1, 0]); q([xa, ya, za], [xb, ya, za], [xb, ya, zb], [xa, ya, zb], [s * 1e-3, -1, 0]); };
+    if (!face[1] || !face[-1]) continue;
+    box(Z0, Z1, 0.02, H, x0 + 0.015, x0 + 0.085);
+    for (const [xa, xb] of [[x0 - 0.025, x0 + 0.02], [x0 + 0.08, x0 + 0.125]]) { box(Z0, Z0 + 0.2, 0.02, H, xa, xb); box(Z1 - 0.2, Z1, 0.02, H, xa, xb); const m = (Z0 + Z1) / 2; for (const [ya, yb] of [[0.02, 0.3], [1.5, 1.67], [2.9, 3.07], [H - 0.2, H]]) box(Z0 + 0.2, Z1 - 0.2, ya, yb, xa, xb); for (const [ya, yb] of [[0.3, 1.5], [1.67, 2.9], [3.07, H - 0.2]]) box(m - 0.085, m + 0.085, ya, yb, xa, xb); }
+  }
+  const m = new THREE.Mesh(geo(new Float32Array(V)), new THREE.ShaderMaterial({ uniforms: { lm: { value: lh }, tile: { value: lw } },
+    vertexShader: 'attribute vec2 uv2; varying vec2 vL, vU; varying vec3 vN; void main(){ vL = uv2; vU = uv; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D lm, tile; varying vec2 vL, vU; varying vec3 vN; ${TONE}
+      void main(){ float l = texture2D(lm, vL).r; l = l * l * ${(scale / 0.0296).toFixed(3)}; vec3 c = texture2D(tile, vU).rgb * l * vec3(0.44, 0.355, 0.28); c *= abs(vN.x) > 0.5 ? 1.0 : vN.y > 0.5 ? 1.25 : vN.y < -0.5 ? 0.45 : 0.7;
+      gl_FragColor = vec4(toS(film(c)), 1.0); }` })); m.name = 'exitDoor'; return m;
+}
+
 export async function buildHall(d) {   // d: the front doors, from buildDoors
   const scene = new THREE.Group(); scene.name = 'hall';
   const M = {"hall": 0.29208874702453613, "door": 0.5579274296760559, "env": 0.12674885988235474, "floorAt": 2838, "hallN": 2856, "fk": 0.35};
-  const [hall, door, brass, lh, ld, fl, gr, en] = await Promise.all([buf('hall.bin'), buf('door.bin'), buf('brass.bin'), tex('hall.webp'), tex('door.webp'), tex('floor.webp', true, true), tex('grain.webp', false, true), tex('env.webp', true)]);
+  const [hall, door, brass, lh, ld, fl, gr, en, lw] = await Promise.all([buf('hall.bin'), buf('door.bin'), buf('brass.bin'), tex('hall.webp'), tex('door.webp'), tex('floor.webp', true, true), tex('grain.webp', false, true), tex('env.webp', true), tex('leaf.webp', true, true)]);
+  const exit = exitDoor(hall, lh, lw, M.hall);
   const gh = geo(hall); gh.addGroup(0, M.floorAt, 0); gh.addGroup(M.floorAt, M.hallN - M.floorAt, 1);
   scene.add(new THREE.Mesh(gh, [baked(lh, M.hall, gr, 6, 0.55), baked(lh, M.hall / M.fk * 1.7, fl, 1, 0)]));
+  scene.add(exit);
   // the doors: frames stay, the two carved leaves go onto the darshan's own hinges and swing with them
   const dm = baked(ld, M.door, null); dm.polygonOffset = true; dm.polygonOffsetFactor = -2; dm.polygonOffsetUnits = -8;
   const parts = [[], [], []];
