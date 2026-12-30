@@ -19,7 +19,7 @@ const geo = f => { const n = f.length / 10, g = new THREE.BufferGeometry(), ib =
 export async function buildHall(d) {   // d: the front doors, from buildDoors
   const scene = new THREE.Group(); scene.name = 'hall';
   const M = {"hall": 0.29208874702453613, "door": 0.5579274296760559, "env": 0.12674885988235474, "floorAt": 2838, "hallN": 2856, "fk": 0.35};
-  const [hall, door, brass, lh, ld, fl, gr, so, na, en] = await Promise.all([buf('hall.bin'), buf('door.bin'), buf('brass.bin'), tex('hall.webp'), tex('door.webp'), tex('floor.webp', true, true), tex('grain.webp', false, true), tex('south.webp', true), tex('nata.webp', true), tex('env.webp', true)]);
+  const [hall, door, brass, lh, ld, fl, gr, en] = await Promise.all([buf('hall.bin'), buf('door.bin'), buf('brass.bin'), tex('hall.webp'), tex('door.webp'), tex('floor.webp', true, true), tex('grain.webp', false, true), tex('env.webp', true)]);
   const gh = geo(hall); gh.addGroup(0, M.floorAt, 0); gh.addGroup(M.floorAt, M.hallN - M.floorAt, 1);
   scene.add(new THREE.Mesh(gh, [baked(lh, M.hall, gr, 6, 0.55), baked(lh, M.hall / M.fk * 1.7, fl, 1, 0)]));
   // the doors: frames stay, the two carved leaves go onto the darshan's own hinges and swing with them
@@ -41,9 +41,6 @@ export async function buildHall(d) {   // d: the front doors, from buildDoors
   en.wrapS = THREE.RepeatWrapping;
   { const lamp = []; for (let i = 0; i < brass.length; i += 30) if (brass[i] > 1) for (let k = 0; k < 30; k++) lamp.push(brass[i + k]);   // the lamp only: the door rings are the darshan's own
     const g = geo(new Float32Array(lamp)); const m = new THREE.Mesh(g, bm); scene.add(m); }
-  // what lies beyond the two doorways: the court at evening, and the Nata Mandapa
-  const card = (t, x, y, z, ry, s, c) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshBasicMaterial({ map: t, color: c })); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); };
-  const K = 2 * Math.tan(Math.PI * 50 / 180); card(so, 13.5, 1.62, 15.2 + 8, Math.PI, 8 * K, new THREE.Color(1.25, 0.98, 0.72)); card(na, 23.6 + 6, 1.62, 0, -Math.PI / 2, 6 * K, new THREE.Color(1.6, 1.4, 1.15));
   // the lamp's five flames, breathing a little
   const fg = new THREE.PlaneGeometry(0.8, 0.8), fm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 } },
     vertexShader: 'attribute float ph; uniform float t; varying vec2 vU; varying float vF; void main(){ vU = uv - 0.5; vF = 0.86 + 0.14 * sin(t * 9.0 + ph * 5.1) * sin(t * 3.7 + ph * 2.3); vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy; gl_Position = projectionMatrix * c; }',

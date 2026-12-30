@@ -1,0 +1,83 @@
+// Begin to the shut doors (30 Dec): black, the temple fades in, the title, one slow flight down over the Bada Danda, then a glide through
+// the Simhadwara and the Nata Mandapa to a metre short of the Kala Hata doors, where the visitor takes over. In a headset the world never
+// turns or tilts: you are carried, facing the temple, with the edges of the view a little darker while you move.
+import * as THREE from 'three';
+const $ = id => document.getElementById(id), smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x), clamp = THREE.MathUtils.clamp;
+const lerpAng = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
+const herm = (a, b, c, u, u2) => { const m = c - a; if (u <= u2) { const t = u / u2; return (2 * t ** 3 - 3 * t * t + 1) * a + (-2 * t ** 3 + 3 * t * t) * b + (t ** 3 - t * t) * m * u2; }
+  const t = (u - u2) / (1 - u2), h = 1 - u2; return (2 * t ** 3 - 3 * t * t + 1) * b + (t ** 3 - 2 * t * t + t) * m * h + (-2 * t ** 3 + 3 * t * t) * c; };
+export function setupJourney({ renderer, scene, camera, route, hall, nav, doors, near, PATH, onFree }) {
+  const FLOOR = 5.277272727, X0 = 27.4, XR = () => renderer.xr.isPresenting;
+  route.group.matrixAutoUpdate = false; route.group.matrix.copy(hall.group.matrix).multiply(new THREE.Matrix4().makeTranslation(X0, -FLOOR, 0)); scene.add(route.group); route.group.updateMatrixWorld(true);
+  const toW = route.group.matrix.clone(), inv = toW.clone().invert(), dYaw = nav.startYaw - Math.PI / 2;
+  const dirOf = (p, t) => { const d = new THREE.Vector3(...t).sub(new THREE.Vector3(...p)).normalize(); return { yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(d.y) }; };
+  const portrait = () => camera.aspect < 0.8, VW = 3.2, VX = 2.0, LAND = [121.5, 4.2];
+  const keys = () => { const a = [305.8, 38.5, -39.4], b = [168, 25, 0], fA = portrait() ? 58 : 38, fB = portrait() ? 78 : 66;   // Amlan's key frames
+    return [{ p: a, ...dirOf(a, [-30, 24, 2]), fov: fA }, { p: b, ...dirOf(b, [-42, 48, 0]), fov: fA }, { yaw: Math.PI / 2, pitch: -0.04, fov: fB }]; };
+  const V = a => new THREE.Vector3(...a);
+  const walk = new THREE.CatmullRomCurve3(PATH.map(V), false, 'centripetal'); walk.arcLengthDivisions = 1200; const L = walk.getLength();
+  const turn = []; for (let s = 0; s <= L; s += 0.5) { const a = walk.getTangentAt(Math.max(0, s - 3) / L), b = walk.getTangentAt(Math.min(L, s + 3) / L); turn.push(Math.acos(clamp((a.x * b.x + a.z * b.z) / Math.max(1e-6, Math.hypot(a.x, a.z) * Math.hypot(b.x, b.z)), -1, 1))); }
+  const fly = new THREE.CatmullRomCurve3([V([305.8, 38.5, -39.4]), V([168, 25, 0]), V([137.6, 6.5, 7.2]), V([128.6, 2.19, 6.7]), V([LAND[0], 1.69, LAND[1]])], false, 'centripetal'), flyL = fly.getLength();
+  let u2 = 0; { let bd = 1e9; const q = V([168, 25, 0]); for (let i = 0; i <= 200; i++) { const d = fly.getPointAt(i / 200).distanceTo(q); if (d < bd) { bd = d; u2 = i / 200; } } }
+  const S = { phase: 'wait', t0: 0, s: 0, v: 0, yaw: 0, pitch: 0, look: { yaw: 0, pitch: 0 }, stage: -1 };
+  // ---- the veil, and the title for the headset
+  const vu = { uFade: { value: 1 }, uVig: { value: 0 } };
+  const veil = new THREE.Mesh(new THREE.SphereGeometry(0.8, 32, 16), new THREE.ShaderMaterial({ uniforms: vu, transparent: true, depthTest: false, depthWrite: false, side: THREE.BackSide,
+    vertexShader: 'varying vec3 vP; void main(){ vP = position; vec4 p = projectionMatrix * vec4(position, 1.0); gl_Position = vec4(p.xy, 0.0, p.w); }',
+    fragmentShader: 'varying vec3 vP; uniform float uFade, uVig; void main(){ float a = acos(clamp(-normalize(vP).z, -1.0, 1.0)); gl_FragColor = vec4(0.0, 0.0, 0.0, clamp(max(uFade, smoothstep(0.5, 1.0, a) * uVig), 0.0, 1.0)); }' }));
+  veil.renderOrder = 1e4; veil.frustumCulled = false; veil.visible = false; scene.add(veil);
+  const card = (() => { const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 360; const g = cv.getContext('2d'); g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = 'rgba(40,20,0,.7)'; g.shadowBlur = 18; g.font = '600 120px Georgia, serif'; g.fillText('Shree Mandira', 512, 170); g.font = '400 64px Georgia, serif'; g.fillText('Puri', 512, 270);
+    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.91), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, opacity: 0, toneMapped: false })); m.renderOrder = 1e4 + 1; m.visible = false; m.frustumCulled = false; return m; })();
+  nav.dolly.add(card); card.position.set(0, 1.55, -4.5);
+  const css = (id, k, v) => { const e = $(id); if (e) e.style[k] = v; }, show = (id, on) => { const e = $(id); if (e) e.classList.toggle('on', on); };
+  const w = new THREE.Vector3(), eye = new THREE.Vector3(), dir = new THREE.Vector3();
+  function lens(n, f) { if (camera.near !== n || camera.far !== f) { camera.near = n; camera.far = f; camera.updateProjectionMatrix(); } }
+  function foveate(k) { if (S.fov !== k) { S.fov = k; try { renderer.xr.setFoveation(k); } catch (e) {} } }
+  function put(p, yaw, pitch, fov) {   // the eye, in the temple's own axes
+    w.copy(p).applyMatrix4(toW);
+    if (XR()) { nav.dolly.position.set(w.x, w.y - 1.6, w.z); nav.dolly.rotation.set(0, nav.startYaw, 0); }
+    else { camera.position.copy(w); camera.rotation.order = 'YXZ'; camera.rotation.set(clamp(pitch + S.look.pitch, -1.45, 1.45), yaw + dYaw + S.look.yaw, 0); if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); } }
+    route.height(p.y);
+  }
+  function stage(s) { if (s === S.stage) return; S.stage = s; route.stage(s); for (const o of near) o.layers.mask = s >= 21 ? 1 : 0; lens(s < 8 ? 0.5 : 0.1, 6000); }
+  const title = t => { const k = t < 2.5 ? 0 : t < 3.5 ? smooth(t - 2.5) : t < 5.5 ? 1 : 1 - smooth(t - 5.5); css('jtitle', 'opacity', XR() ? 0 : k); card.visible = XR() && k > 0; card.material.opacity = k; };
+  const hazeAt = (x, z) => { const hall = smooth((x - 17) / 4) + smooth((Math.abs(z) - 12) / 3), gate = smooth(Math.abs(x - 108.8) / 5); route.uni.haze.value = Math.min(1, x < 19 ? hall : 1) * (x > 100 && x < 116 ? gate : 1); };
+
+  function begin() { route.group.visible = true; S.k = keys(); S.phase = 'intro'; S.t0 = performance.now() / 1000; S.look.yaw = S.look.pitch = 0; S.jumped = false; stage(0); foveate(0.5); route.uni.haze.value = 1; nav.setRide(update); nav.hush(true); $('jstart').classList.add('gone'); show('jskip', true); show('jctl', true); }
+  function skip() { if (!['intro', 'fly', 'glide'].includes(S.phase)) return; S.phase = 'skipping'; S.t0 = performance.now() / 1000; show('jskip', false); }
+  function free() {
+    S.phase = 'free'; vu.uVig.value = 0; vu.uFade.value = 0; veil.visible = false; card.visible = false; show('jskip', false); stage(27); lens(0.05, 1500); foveate(1);
+    const p = walk.getPointAt(1); w.set(p.x, p.y + 1.6, p.z).applyMatrix4(toW); if (XR()) nav.dolly.position.y = 0; nav.setRide(null); nav.hush(false); nav.place(w, nav.startYaw); if (onFree) onFree(); }
+  function restart() { for (const d of doors.doors) doors.close(d); css('jblack', 'opacity', XR() ? 0 : 1); vu.uFade.value = 1; begin(); }
+
+  function update(dt) {
+    dt = Math.min(dt, 0.1); const now = performance.now() / 1000, t = now - S.t0, xr = XR(); veil.visible = xr;
+    if (xr) { const s = renderer.xr.getSession(); if (s) for (const q of s.inputSources) if (q.gamepad && q.gamepad.buttons[5] && q.gamepad.buttons[5].pressed) skip(); }   // B or Y: straight to the doors
+    const k = S.k || (S.k = keys()), [a, b, c] = k;
+    if (S.phase === 'wait') { put(V(a.p), a.yaw, a.pitch, a.fov); return; }
+    if (S.phase === 'intro') { const f = 1 - smooth(t / 2.5); css('jblack', 'opacity', xr ? 0 : f); vu.uFade.value = f; title(t); put(V(a.p), a.yaw, a.pitch, a.fov); if (t > 5.5) { S.phase = 'fly'; S.t0 = now; } return; }
+    if (S.phase === 'fly') {
+      title(5.5 + t); const T = xr ? 30 : 22, ve = xr ? VX : VW, m = Math.min(2.5, ve * T / flyL), q = Math.min(1, t / T), u = Math.min(1, (-2 * q ** 3 + 3 * q * q) + (q ** 3 - q * q) * m);   // starts from rest, ends at walking pace
+      vu.uVig.value = 0.6 * Math.sin(Math.PI * q); const p = fly.getPointAt(u); stage(Math.min(7, Math.floor(u * 8))); hazeAt(p.x, p.z);
+      S.yaw = herm(a.yaw, b.yaw, c.yaw, u, u2); S.pitch = herm(a.pitch, b.pitch, c.pitch, u, u2); put(p, S.yaw, S.pitch, herm(a.fov, b.fov, c.fov, u, u2));
+      if (t >= T) { S.phase = 'glide'; S.t0 = now - 10; S.s = 0; S.v = ve; } return; }
+    if (S.phase === 'glide') {
+      const vm = xr ? VX : VW, left = L - S.s, here = walk.getPointAt(Math.min(1, (S.s + 3) / L)), inH = smooth((24 - here.x) / 5), dG = Math.hypot(here.x - 8.85, here.z);
+      const pace = (1 - 0.2 * inH) * (0.55 + 0.45 * smooth((dG - 3) / 9)), tw = turn[Math.min(turn.length - 1, Math.round((S.s + 2) / 0.5))] || 0;
+      const want = vm * Math.min(smooth(t / 3.5) + 0.04, Math.max(0.45, pace * (1 - 0.35 * smooth(tw / 1.1))), Math.max(0.05, Math.sqrt(Math.max(0, left) / 6)));
+      S.v += (Math.min(vm, want) - S.v) * Math.min(1, dt * 1.2); S.s = Math.min(L, S.s + S.v * dt); vu.uVig.value = clamp(S.v / vm, 0, 1) * 0.45;
+      const u = S.s / L, p = walk.getPointAt(u), ah = walk.getPointAt(Math.min(1, u + 4 / L)); stage(8 + Math.min(19, Math.floor(u * 20))); hazeAt(p.x, p.z);
+      let yw = Math.atan2(-(ah.x - p.x), -(ah.z - p.z)); const nr = smooth(1 - left / 9); yw = lerpAng(yw, Math.PI / 2, nr); if (left < 0.6 || !isFinite(yw)) yw = lerpAng(S.yaw, Math.PI / 2, 1);
+      S.yaw = lerpAng(S.yaw, yw, Math.min(1, dt * 1.4)); S.pitch += ((-0.035 + 0.075 * nr) - S.pitch) * Math.min(1, dt * 1.2); p.y += 1.6; put(p, S.yaw, S.pitch, c.fov);
+      if (left < 0.01) free(); return; }
+    if (S.phase === 'skipping') { const f = t < 0.6 ? smooth(t / 0.6) : 1 - smooth((t - 0.9) / 0.8); css('jblack', 'opacity', xr ? 0 : f); vu.uFade.value = f; vu.uVig.value = 0; css('jtitle', 'opacity', 0); card.visible = false;
+      if (t >= 0.6 && !S.jumped) { S.jumped = true; stage(27); hazeAt(-26, 0); } if (S.jumped) { const p = walk.getPointAt(1); p.y += 1.6; put(p, Math.PI / 2, 0, c.fov); } if (t > 1.7) { css('jblack', 'opacity', 0); free(); } }
+  }
+  // once free: the way behind you is drawn only when it could be in view
+  function after() { if (S.phase !== 'free') return; camera.getWorldPosition(eye).applyMatrix4(inv); camera.getWorldDirection(dir).transformDirection(inv); const see = !(dir.x < -0.62 && eye.x < -15); if (route.group.visible !== see) route.group.visible = see; }
+  let drag = null; const el = renderer.domElement;   // look round while you are carried
+  el.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, S.look.yaw, S.look.pitch]; }); addEventListener('pointerup', () => { drag = null; });
+  el.addEventListener('pointermove', e => { if (!drag || S.phase === 'free' || S.phase === 'wait') return; S.look.yaw = drag[2] + (e.clientX - drag[0]) * 0.004; S.look.pitch = drag[3] + (e.clientY - drag[1]) * 0.003; });
+  stage(0); nav.setRide(update); nav.hush(true); S.k = keys();
+  return { S, L, begin, skip, restart, after, walk, fly, put, stage, hazeAt, keys, veil };
+}

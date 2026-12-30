@@ -59,7 +59,7 @@ let fade = null;
 function startMusic() {
   if (!music) { music = new Audio(window.__MUSIC_SRC || './music.mp3'); music.loop = true; }
   if (fade) clearInterval(fade);
-  musicOn = true; music.muted = false; const v0 = music.paused ? 0 : music.volume; music.volume = v0; window.__music = music;
+  musicOn = true; music.muted = !!window.__muted; const v0 = music.paused ? 0 : music.volume; music.volume = v0; window.__music = music;
   const p = music.play(); if (p && p.catch) p.catch(() => {});
   const t0 = performance.now();                               // timers, not animation frames: those pause in VR
   fade = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / 5000); music.volume = v0 + (0.1 - v0) * k; if (k >= 1) { clearInterval(fade); fade = null; } }, 50);

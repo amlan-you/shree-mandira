@@ -53,10 +53,11 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
     if (hitF) return { floor: fp, dist: origin.distanceTo(fp) };
     return null;
   }
-  const say = t => { if (hint) { hint.textContent = t; hint.style.display = t && mode !== 'vr' && !lookQ ? '' : 'none'; } };
-  const knock = d => { const ok = D.knock(d, performance.now() / 1000); if (ok) say(''); return ok; };
+  let ride = null, quiet = false;
+  const say = t => { if (quiet) t = ''; if (hint) { hint.textContent = t; hint.style.display = t && mode !== 'vr' && !lookQ ? '' : 'none'; } };
+  const knock = d => { if (ride) return false; const ok = D.knock(d, performance.now() / 1000); if (ok) say(''); return ok; };
   function act(hit, eyePos) {
-    if (!hit) return;
+    if (!hit || ride) return;
     if (hit.door) {
       const flat = new THREE.Vector3(hit.point.x - eyePos.x, 0, hit.point.z - eyePos.z).length();
       if (mode === 'orbit' || flat < 2.3) knock(hit.door);
@@ -153,6 +154,7 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
   // ---- every frame ----
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), head = new THREE.Vector3(), lp = new THREE.Vector3(), wq = new THREE.Quaternion();
   function update(dt) {
+    if (ride) { ride(dt); return; }
     if (mode === 'walk') {
       let mx = 0, mz = 0;
       if (keys.KeyW || keys.ArrowUp) mz += 1; if (keys.KeyS || keys.ArrowDown) mz -= 1;
@@ -219,5 +221,7 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
   const setStart = k => { start.copy(STARTS[k] || STARTS.garbha); };
   // for the phone viewer: it looks with the head, and acts on what is in the middle of the view
   const phone = { setLook: q => { lookQ = q; }, pick, act: (hit, eye) => act(hit, eye), get gliding() { return !!glide; }, say };
-  return { update, setMode, setStart, get mode() { return mode; }, enterVR, xrOK, start, startYaw, phone };
+  const setRide = f => { ride = f; }, hush = q => { quiet = q; if (q && hint) hint.style.display = 'none'; };
+  const place = (p, y) => { pos.set(p.x, 0, p.z); yaw = y; pitch = 0; glide = null; if (mode === 'walk') { camera.fov = 62; camera.updateProjectionMatrix(); } say(matchMedia('(pointer:coarse)').matches ? 'Tap the doors to knock. Tap the floor to walk, drag to look.' : 'Click the doors to knock. Drag to look, W A S D to walk.'); };
+  return { setRide, hush, place, dolly, update, setMode, setStart, get mode() { return mode; }, enterVR, xrOK, start, startYaw, phone };
 }
