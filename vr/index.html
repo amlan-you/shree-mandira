@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#14110e"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Jagamohana to darshan (VR) · Shree Mandira, Puri</title>
+<meta name="claude:search" content="Chaturdha Murti darshan: walk up to the closed Kala Hata dwara, knock, and the metal-clad temple doors swing open onto Balabhadra, Subhadra, Jagannath and Sudarshan on the Ratnavedi. Desktop, phone and WebXR.">
+<style>
+:root{color-scheme:dark;--bg:#14110e;--ink:#f3ece1;--mute:#b9ad9c;--acc:#e0a23a;--panel:rgba(24,20,16,.85)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage{position:fixed;inset:0}#stage canvas{display:block;touch-action:none}
+header{position:fixed;left:18px;top:14px;max-width:min(560px,calc(100vw - 36px));pointer-events:none}
+h1{margin:0;font-weight:800;font-size:clamp(22px,4vw,32px);line-height:1.05}
+header p{margin:6px 0 0;color:var(--mute);font-size:14px}
+#bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:4px;flex-wrap:wrap;justify-content:center;background:var(--panel);padding:5px;border-radius:14px;max-width:calc(100vw - 24px)}
+button{font:600 14px system-ui,sans-serif;color:var(--ink);background:none;border:0;border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
+button[hidden]{display:none}button:hover{background:rgba(255,255,255,.07)}button.on{background:var(--acc);color:#1b1206}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sep{width:1px;background:rgba(255,255,255,.15);margin:6px 2px}
+#labels{position:fixed;inset:0;pointer-events:none}
+.lab{position:absolute;transform:translate(-50%,-100%);text-align:center;white-space:nowrap;text-shadow:0 1px 4px #000,0 0 2px #000}
+.lab b{display:block;font-size:15px}.lab span{font-size:13px;color:var(--mute)}
+#note{position:fixed;right:18px;top:16px;width:250px;background:var(--panel);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--mute)}
+#note b{color:var(--ink)}#note table{border-collapse:collapse;width:100%;margin-top:6px}#note td{padding:2px 0}#note td+td{text-align:right;color:var(--ink)}
+#hint{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:var(--panel);color:var(--ink);padding:8px 14px;border-radius:12px;font-size:14px;text-align:center;max-width:calc(100vw - 32px);pointer-events:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:var(--mute)}
+@media(max-width:760px){#note{display:none}header p{display:none}button{padding:9px 10px;font-size:13px}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="labels"></div>
+<header></header>
+<div id="bar">
+  <button id="gar" class="on">Begin</button><button id="nata" hidden>Nata Mandapa</button><button id="restart">Restart</button>
+</div>
+<div id="load">Loading the darshan…</div>
+<div id="hint" style="display:none"></div>
+
+<script>window.__VR_LITE = true; window.__MUSIC_SRC = '../music.mp3';</script>
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.147.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { setupVRProps } from './vrprops.js';
+import { buildRatnavedi } from './ratnavedi.js';
+import { buildRoom } from './walls.js';
+import { wrapSudarshan } from './wraps.js';
+import { buildDoors, audio } from './doors.js';
+import { setupNav } from './nav.js';
+import { buildSmog } from './smog.js';
+import { buildIdols } from './idols.js';
+import { buildHall } from './hall.js';
+let hall = null, room = null, DR = null, nav = null, view = 'walk', smog = null, phone = null;
+{
+const FT = 0.3048, PW = 16 * FT, PD = 10.4 * FT, PH = 4 * FT;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+const LITE = !!window.__VR_LITE;                 // the headset build: lighter models, no shadow passes
+renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1 : 2)); renderer.setSize(innerWidth, innerHeight);
+renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = !LITE; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.getElementById('stage').appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x020309);
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 200);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.52; controls.minDistance = 1; controls.maxDistance = 30;
+
+// lighting as in the VR darshan: a dim night sky, a warm bulb above the door with a soft spotlight onto the deities,
+// a clay diya in front of each of Them and a diya on each side wall (same colours, strengths and fall-off as the VR room)
+scene.add(new THREE.HemisphereLight(0x6f7fb0, 0x0a0806, 0.2));
+const flames = [];
+let props = null;
+function flameAt(pos, power, reach) {
+  const g = new THREE.Group(); g.position.copy(pos);
+  const core = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffc070, toneMapped: false }));
+  core.scale.set(0.009, 0.024, 0.009); core.position.y = 0.02; g.add(core);
+  const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.035, 0.03, 20), new THREE.MeshStandardMaterial({ color: 0x6b3a22, roughness: 0.9 }));
+  dish.position.y = -0.012; g.add(dish);
+  const l = new THREE.PointLight(0xffa04a, power, reach, 2); l.position.y = 0.03; g.add(l);
+  scene.add(g); flames.push({ l, core, base: power, ph: Math.random() * 100 });
+}
+// soft reflections for the gold chittas and their stones, built the same way as in the VR darshan
+const jewelEnv = (() => {
+  try {
+    const s = new THREE.Scene(); s.background = new THREE.Color(0x040302);
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    const glow = (r, g, b, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); s.add(m); };
+    glow(7, 5.2, 3.4, 0, 3.2, 7, 3.5, 2.2, 0.2); glow(3.2, 1.7, 0.6, 0, -1.2, 3.5, 0.8, 0.4, 0.2);
+    glow(1.8, 1.0, 0.4, -6, 1.2, 0, 0.2, 0.6, 0.6); glow(1.8, 1.0, 0.4, 6, 1.2, 0, 0.2, 0.6, 0.6);
+    glow(0.12, 0.1, 0.09, 0, 0, -8, 16, 10, 0.2); glow(0.08, 0.09, 0.16, 0, 9, 0, 16, 0.2, 16);
+    const pm = new THREE.PMREMGenerator(renderer); const t = pm.fromScene(s, 0.035).texture; pm.dispose(); return t;
+  } catch (e) { return null; }
+})();
+function placeLights(mid, half, figs) {
+  props = setupVRProps({ scene, camera, jewelEnv });   // VR offsets measured from the idol's base: bulb 2.6 m up and 4.92 m out in front
+  const base = new THREE.Vector3(mid, PH + CYL_H, 0);
+  const bulb = base.clone().add(new THREE.Vector3(0, 2.6, 4.92));
+  const spot = new THREE.SpotLight(0xffd7a0, 1.7, 20, Math.min(0.95, Math.atan((half + 2.4) / 4.92)), 0.85, 1);
+  spot.position.copy(bulb); spot.target.position.copy(base).add(new THREE.Vector3(0, 0.6, 0));
+  spot.castShadow = true; spot.shadow.mapSize.set(2048, 2048); spot.shadow.bias = -0.0006; spot.shadow.camera.near = 1; spot.shadow.camera.far = 16;
+  scene.add(spot, spot.target);
+  const fill = new THREE.PointLight(0xffc27a, 0.4, 14, 1.2); fill.position.copy(bulb); scene.add(fill);
+  // the perpetual diya and the incense sit on the sanctum floor in front of the Ratnavedi, never on it (diya to the right, incense to the left, as in the VR darshan)
+  // two diyas mirrored about the centre line, and the incense on the centre line, as in the Figma plan
+  const zf = (window.__ratnaFront ?? PD / 2) + 0.245, dx = 2.73;   // in line with the outer step's corners, about 25 cm in front of the front face
+  for (const sd of [-1, 1]) {
+    const diya = props.makeDiya(true); diya.position.set(mid + sd * dx, 0, zf); scene.add(diya); (window.__propsObjs ||= []).push(diya);
+    window.__propsObjs.push(props.makeFlame(new THREE.Vector3(mid + sd * dx, 0.057, zf - 0.122), 1.35, 0.75, 0.45, 3.2, 0.24, true));
+  }
+  props.incense.position.set(mid, 0, zf - 0.06); scene.add(props.incense); window.__propsObjs.push(props.incense);
+}
+
+// floor and the Ratna Simhasana
+// black stone tiles, 2 ft square, drawn in code: plain fine black grain, each tile toned a little differently, thin dark joints
+const slate = (() => {
+  const N = 1024, TILES = 4, T = N / TILES, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), img = g.createImageData(N, N), d = img.data;
+  const perm = new Uint8Array(512); { let sd = 7; for (let i = 0; i < 256; i++) perm[i] = i;
+    for (let i = 255; i > 0; i--) { sd = (sd * 16807) % 2147483647; const j = sd % (i + 1); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+    for (let i = 0; i < 256; i++) perm[i + 256] = perm[i]; }
+  const hv = (x, y) => perm[(perm[x & 255] + y) & 255] / 255;
+  const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const a = hv(xi, yi), b = hv(xi + 1, yi), cc = hv(xi, yi + 1), dd = hv(xi + 1, yi + 1); return a + (b - a) * u + (cc - a) * v + (a - b - cc + dd) * u * v; };
+  const fbm = (x, y, o) => { let s = 0, a = 0.5, f = 1; for (let k = 0; k < o; k++) { s += a * vn(x * f, y * f); f *= 2.03; a *= 0.5; } return s; };
+  const tile = []; let sd = 99; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < TILES * TILES; k++) tile.push({ ox: r() * 300, oy: r() * 300, tone: 0.9 + r() * 0.2, rot: r() < 0.5 });
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const tx = Math.floor(x / T), ty = Math.floor(y / T), tl = tile[ty * TILES + tx];
+    let u = (x % T) / T, v = (y % T) / T; if (tl.rot) [u, v] = [v, 1 - u];
+    const px = u * 6 + tl.ox, py = v * 6 + tl.oy;
+    const grain = (hv(x * 7 + 3, y * 13 + 1) - 0.5) * 0.07 + (vn(x * 0.45, y * 0.45) - 0.5) * 0.06;   // fine black grain only
+    let L = (0.085 + grain) * tl.tone;
+    let R = L, G = L, B = L * 1.06;
+    const ex = Math.min(x % T, T - 1 - x % T), ey = Math.min(y % T, T - 1 - y % T), edge = Math.min(ex, ey);
+    if (edge < 2) { R = G = B = 0.035; } else if (edge < 4) { R *= 0.75; G *= 0.75; B *= 0.75; }              // joints
+    const i = (y * N + x) * 4; d[i] = Math.min(255, R * 255); d[i + 1] = Math.min(255, G * 255); d[i + 2] = Math.min(255, B * 255); d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const rep = 100 / (TILES * 0.6096); t.repeat.set(rep, rep);
+  const b = new THREE.CanvasTexture(c); b.wrapS = b.wrapT = THREE.RepeatWrapping; b.repeat.set(rep, rep);
+  return { map: t, bump: b };
+})();
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), new THREE.MeshStandardMaterial({ map: slate.map, bumpMap: slate.bump, bumpScale: 0.004, roughness: 0.82 }));
+window.__floor = floor; floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const stone = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x1c1c1d).convertSRGBToLinear(), roughness: 0.7 });   // charcoal platform
+const plat = new THREE.Mesh(new THREE.BoxGeometry(1, PH, PD), stone); plat.position.y = PH / 2; plat.castShadow = plat.receiveShadow = true; scene.add(plat);   // width set once the figures are placed
+
+// left to right as the devotee sees them, in one row, 1 ft apart at their widest points
+const ORDER = ['Balabhadra', 'Subhadra', 'Jagannath', 'Sudarshan'], GAP0 = FT, GAP = 0.2 * FT, BUFFER = FT;   // gaps cut to 20% of the original 1 ft; Balabhadra stays put
+// each idol stands on a charcoal cylinder 18 in (45.7 cm) tall, as the rock in the VR darshan: 0.75x the widest part of its lower body across, Sudarshan 2x
+const CYL_H = 18 * 0.0254, CYL_K = { Balabhadra: 0.75, Subhadra: 0.75, Jagannath: 0.75, Sudarshan: 2 };
+function lowerBody(body) {   // widest x-extent and centre of the lower 40% of the body, in world space
+  const p = body.geometry.attributes.position, v = new THREE.Vector3(), pts = [];
+  let y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(body.matrixWorld); pts.push(v.x, v.y, v.z); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+  let best = { w: 0 }; const top = y0 + 0.4 * (y1 - y0), band = 0.008;
+  for (let k = 1; k <= 60; k++) { const y = y0 + (top - y0) * k / 60; let a = Infinity, b = -Infinity, za = Infinity, zb = -Infinity;
+    for (let i = 0; i < pts.length; i += 3) if (Math.abs(pts[i + 1] - y) < band) { a = Math.min(a, pts[i]); b = Math.max(b, pts[i]); za = Math.min(za, pts[i + 2]); zb = Math.max(zb, pts[i + 2]); }
+    if (b - a > best.w) best = { w: b - a, cx: (a + b) / 2, cz: (za + zb) / 2 }; }
+  return best;
+}
+// Jagannath stays at 7 ft. Balabhadra grows until His arms are as high as Jagannath's (arm centres 1.048 m and 1.134 m above the platform),
+// Subhadra grows by the same factor to keep her ratio to Him, and Sudarshan is 90% of His earlier 7 ft
+const ARM = 1.134 / 1.048, SCALE = { Balabhadra: ARM, Subhadra: ARM, Jagannath: 1, Sudarshan: 0.81 };
+const NOTE = { Balabhadra: '× ' + ARM.toFixed(3), Subhadra: '× ' + ARM.toFixed(3), Jagannath: '7 ft', Sudarshan: '× 0.81' };
+const labels = [], labelsEl = document.getElementById('labels');
+function nameLabel(x, z, name, labY) {   // just the name over each head
+  const d = document.createElement('div'); d.className = 'lab'; d.innerHTML = '<b></b>'; d.firstChild.textContent = name;
+  labelsEl.appendChild(d); labels.push({ d, pos: new THREE.Vector3(x, PH + labY + 0.12, z) });
+}
+const mat = new THREE.MeshStandardMaterial({ color: 0xece8df, roughness: 0.65 });
+const wood = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xc49a6c).convertSRGBToLinear(), roughness: 0.7, side: THREE.DoubleSide });   // sandalwood
+(async () => {                                   // the model, with how much of it has arrived
+  const parts = await Promise.all([1, 2].map(async k => { const r = await fetch('../darshan/set_lite_' + k + '.bin'); if (!r.ok) throw new Error('model ' + r.status); return new Uint8Array(await r.arrayBuffer()); }));   // in two halves, for GitHub's upload limit
+  const got = parts[0].length + parts[1].length, b = new Uint8Array(got); let o = 0; for (const p of parts) { b.set(p, o); o += p.length; }
+  return b;
+})().then(b => {
+  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(b.buffer, '', async g => {
+    // the model is compressed: each named part holds its shape one level down, so hand the name to the shape itself
+    const wrap = []; g.scene.traverse(n => { if (n.name && !n.isMesh && n.children.length === 1 && n.parent && n.parent !== g.scene) wrap.push(n); });
+    for (const n of wrap) { n.children[0].name = n.name; n.name = n.name + '_holder'; }
+    const rows = [], figs = [];
+    for (const name of ORDER) {
+      const o = g.scene.getObjectByName(name); if (!o) continue;
+      o.traverse(n => {
+        if (!n.isMesh) return;
+        if (n.name.endsWith('_face') || (n.parent && n.parent.name.endsWith('_face'))) {   // the painted face layer keeps its own picture
+          n.material.alphaTest = 0.5; n.material.transparent = false; n.material.metalness = 0; n.material.roughness = 0.6;
+          for (const m of (Array.isArray(n.material) ? n.material : [n.material])) {
+            const nm = m.name || '';
+            if (/^Gold/.test(nm)) { m.metalness = 0.85; m.roughness = 0.3; if (jewelEnv) { m.envMap = jewelEnv; m.envMapIntensity = 1.3; } }
+            else if (/^Gem/.test(nm)) { m.metalness = 0; m.roughness = 0.05; if (jewelEnv) { m.envMap = jewelEnv; m.envMapIntensity = 2.4; } }
+            else if (/^Thread/.test(nm)) { m.roughness = 1; }
+            else if (/^Cloth/.test(nm)) { m.roughness = 0.95; m.metalness = 0; m.emissiveMap = m.map; m.emissive.set(0xffffff); m.emissiveIntensity = 0.16; }   // bright cloth lets light through: no dark folds
+            m.needsUpdate = true;
+          }
+          n.receiveShadow = true;
+        } else { n.material = n.material && n.material.normalMap ? Object.assign(wood.clone(), { normalMap: n.material.normalMap, normalScale: n.material.normalScale.clone() }) : wood; n.castShadow = n.receiveShadow = true; }
+        if (n.geometry.attributes.uv2) for (const m of [].concat(n.material)) if (m.normalMap) nrmUV2(m);   // headset build: baked shape map on the second UV set
+      });
+      if (name === 'Sudarshan') wrapSudarshan(o, SCALE[name]);   // red cloth, rope mesh, then the chitta over them
+      o.scale.setScalar(SCALE[name]); o.position.set(0, 0, 0); o.updateMatrixWorld(true);
+      const body = o.getObjectByName(name + '_body') || o;
+      const bb = new THREE.Box3().setFromObject(body); figs.push({ name, o, bb, lb: lowerBody(body) });   // measure the body, not the thin face layer
+    }
+    // lay them out: widest points 1 ft apart, the platform 1 ft wider than the row at each end
+    const widths = figs.reduce((t, f) => t + f.bb.max.x - f.bb.min.x, 0);
+    const total0 = widths + GAP0 * (figs.length - 1), total = widths + GAP * (figs.length - 1), PWn = total + 2 * BUFFER;
+    let x = -total0 / 2;                       // Balabhadra's left edge, where it was with 1 ft gaps
+    const mid = x + total / 2; plat.scale.x = PWn; plat.position.x = mid; C.x = mid;
+    // the carved Ratnavedi (Figma plan): full width at the back, the front stepping out twice by about 20 cm towards the centre
+    plat.visible = false;
+    { const zb = -PD / 2, z0 = zb + 2.75, z1 = zb + 2.945, z2 = zb + 3.145, W2 = PWn / 2, a1 = 2.72, a2 = 1.94;
+      const O = [[-W2, zb], [W2, zb], [W2, z0], [a1, z0], [a1, z1], [a2, z1], [a2, z2], [-a2, z2], [-a2, z1], [-a1, z1], [-a1, z0], [-W2, z0]].map(([px, pz]) => [mid + px, pz]);
+      const rv = buildRatnavedi({ outline: O, H: PH }); scene.add(rv); window.__rv = rv; window.__ratnaFront = z2; }
+    // brick walls from the plan, and a hidden bulb 10 m up over the middle of the room: a soft, low glow
+    room = buildRoom({ mid, zBack: -PD / 2 }); scene.add(room.group); window.__room = room;
+    // the Kala Hata dwara in both doorways, closed; a lamp over each doorway outside
+    DR = buildDoors(room, { envMap: jewelEnv }); window.__doors = DR;
+    smog = buildSmog(room.centre); scene.add(smog.group);
+    { const op = room.openings[0], o = op.out, a = op.along;
+      const lamp = new THREE.PointLight(0xffc68a, 0.85, 11, 1.4); lamp.position.copy(op.c).addScaledVector(o, 1.6).add(new THREE.Vector3(0, 3.8, 0)); scene.add(lamp); }
+    { const op = room.openings[1]; const lamp = new THREE.PointLight(0xffc68a, 0.55, 9, 1.4); lamp.position.copy(op.c).addScaledVector(op.out, 1.6).add(new THREE.Vector3(0, 3.8, 0)); scene.add(lamp); }
+    { const top = new THREE.PointLight(0xffd6a6, 0.42, 30, 1.4); top.position.set(room.centre.x, 10, room.centre.z);
+      top.castShadow = true; top.shadow.mapSize.set(1024, 1024); top.shadow.bias = -0.002; top.shadow.camera.near = 2; top.shadow.camera.far = 25; scene.add(top); }
+    for (const f of figs) {
+      const w = f.bb.max.x - f.bb.min.x, cx = x - f.bb.min.x; x += w + GAP;
+      const MOVE = { Sudarshan: [0.014, -0.524] };   // Figma plan 230:3539: Sudarshan set back 52.4 cm (and 1.4 cm across)
+      const mv = MOVE[f.name] || [0, 0];
+      const onStand = f.name !== 'Sudarshan';          // Sudarshan stands straight on the Ratnavedi, with no stone stand (24 Dec)
+      f.o.position.set(cx + mv[0], PH + (onStand ? CYL_H : 0), mv[1]); scene.add(f.o);
+      const D = CYL_K[f.name] * f.lb.w;
+      if (onStand) { const cyl = new THREE.Mesh(new THREE.CylinderGeometry(D / 2, D / 2, CYL_H, 96), stone); cyl.position.set(cx + mv[0] + f.lb.cx, PH + CYL_H / 2, f.lb.cz + mv[1]); cyl.castShadow = cyl.receiveShadow = true; scene.add(cyl); }
+      f.D = D;
+      const h = f.bb.max.y - f.bb.min.y, mid = cx + (f.bb.min.x + f.bb.max.x) / 2;
+      // nameLabel(mid, 0, f.name, f.name === 'Sudarshan' ? h + 0.2 : h);
+      rows.push(`<tr><td>${f.name}</td><td>${h.toFixed(2)} m tall, ${w.toFixed(2)} m wide; on a cylinder ${(f.D * 100).toFixed(0)} cm across, 18 in tall</td></tr>`);
+    }
+    rows.push(`<tr><td>Platform</td><td>${PWn.toFixed(2)} m (${(PWn / FT).toFixed(1)} ft) wide</td></tr>`);
+    
+    // the three small idols where the Figma plan (278:1034) marks B, S and M; plan px to metres from the Ratnavedi outline
+    { const s = PWn / 1411, zb = -PD / 2, at = (lx, ly) => ({ x: mid + (lx - 705.5) * s, y: PH, z: zb + ly * (3.145 / 634) });
+      let mf = null; g.scene.traverse(o => { if (!mf && o.name === 'Madhava') mf = o; });
+      if (!mf) mf = figs.find(f => f.name === 'Jagannath')?.o;
+      const ig = buildIdols({ madhavaFrom: mf, envMap: jewelEnv, at: { Bhudevi: at(819, 488), Sridevi: at(1208, 488), Madhava: at(1315, 488) } });
+      scene.add(ig); window.__idols = ig; }
+    placeLights(mid, total / 2, figs.map(f => ({ x: f.o.position.x + f.lb.cx, z: f.lb.cz }))); document.getElementById('load').remove();
+    hall = await buildHall(DR.doors.find(d => d.name === 'front')); scene.add(hall.group); window.__hall = hall;
+    { // the sanctum's floor stops at the front doorway; the hall has its own
+      const op = DR.doors.find(d => d.name === 'front').op, p = floor.geometry.attributes.position, uv = floor.geometry.attributes.uv; floor.updateMatrixWorld(true); const w = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) { w.fromBufferAttribute(p, i).applyMatrix4(floor.matrixWorld); const o = w.clone().sub(op.c).dot(op.out); if (o > 0) w.addScaledVector(op.out, -o - 0.001); floor.worldToLocal(w); p.setXYZ(i, w.x, w.y, w.z); uv.setXY(i, w.x / 100 + 0.5, w.y / 100 + 0.5); }
+      p.needsUpdate = uv.needsUpdate = true; floor.geometry.computeBoundingSphere(); }
+    nav = setupNav({ renderer, scene, camera, controls, room, D: DR, hint: document.getElementById('hint'), outside: hall.outside,
+      extraBoxes: [{ x0: mid - PWn / 2, x1: mid + PWn / 2, z0: -PD / 2, z1: window.__ratnaFront ?? PD / 2 }],
+      onMode: m => {                       // in the headset nothing but the scene: no title, no hint, no buttons
+        document.getElementById('bar').style.display = m === 'vr' ? 'none' : '';
+        document.querySelector('header').style.display = m === 'orbit' ? '' : 'none';
+        if (m === 'vr') document.getElementById('hint').style.display = 'none';
+      } });
+    window.__nav = nav; window.__vr = { scene, camera, renderer };
+    if (window.__VR_DIAG) import('./diag.js').then(m => { window.__diag = m.setupDiag({ renderer, scene, camera }); });
+    // Garbhagriha: begin a few feet from the closed doors and knock. Nata Mandapa: begin far back, the doors already open
+    // and the music playing. In a headset (Meta Quest browser) each starts the VR session; elsewhere you walk in the browser.
+    let xr = false, where = 'hall'; nav.xrOK.then(ok => { xr = ok; if (ok) document.getElementById('gar').textContent = 'Begin in VR'; });
+    const begin = (k, vr) => {
+      where = k; audio(); nav.setStart(k);
+      for (const d of DR.doors) DR.close(d);
+      if (k === 'nata') DR.openNow(DR.doors.find(d => d.name === 'front'));
+      document.getElementById('gar').classList.toggle('on', k === 'hall'); document.getElementById('nata').classList.toggle('on', k === 'nata');
+      if (vr && xr) { nav.enterVR().catch(() => go('walk')); return; }
+      go('walk');
+      if (k === 'nata') { const h = document.getElementById('hint'); h.style.display = ''; h.textContent = matchMedia('(pointer:coarse)').matches ? 'Tap the floor to walk, drag to look.' : 'Drag to look, W A S D or click the floor to walk.'; }
+    };
+    document.getElementById('gar').onclick = () => begin('hall', true);
+    document.getElementById('nata').onclick = () => begin('nata', true);
+    document.getElementById('restart').onclick = () => begin(where, false);
+    if (LITE) liteMaterials();
+    prepare();
+    go(new URLSearchParams(location.search).get('view') || 'walk'); window.__ready = true;
+  }, () => { document.getElementById('load').textContent = 'The models could not load.'; });
+}).catch(e => { const l = document.getElementById('load'); if (l) l.textContent = 'Could not load: ' + e.message; });
+
+
+
+const C = new THREE.Vector3(0, PH + 1.25, 0);
+const VIEWS = { front: [0, 3, 15.5], three: [-8.5, 4.6, 11], side: [13.5, 3, 0.2], top: [0, 17, 0.6] };
+function go(k) {
+  view = k; document.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === k));
+  if (k === 'walk') { if (nav) nav.setMode('walk'); return; }
+  if (nav && nav.mode === 'walk') nav.setMode('orbit');
+  camera.rotation.order = 'XYZ';
+  if (k === 'door' && room) {                // outside the front doors, looking at them
+    const op = room.openings[0]; camera.position.copy(op.c).addScaledVector(op.out, 11).add(new THREE.Vector3(0, 2.6, 0));
+    controls.target.copy(op.c).add(new THREE.Vector3(0, 2.6, 0)); controls.update(); return;
+  }
+  camera.position.set(VIEWS[k][0] + C.x, VIEWS[k][1], VIEWS[k][2]); controls.target.copy(C); controls.update();
+}
+document.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => go(b.dataset.v)));
+
+
+const v = new THREE.Vector3();
+// until you knock, nothing behind the shut doors is drawn. The lamps inside stay counted, or every surface would be rebuilt at the knock
+let inner = [], shown = true;
+function prepare() {
+  const skip = new Set(); hall.group.traverse(o => skip.add(o)); room.group.traverse(o => skip.add(o));
+  scene.traverse(o => { if ((o.isMesh || o.isPoints || o.isSprite) && !skip.has(o) && !(o.isInstancedMesh && o.count === 0)) inner.push(o); });
+  // draw everything once now, so nothing has to be prepared when the doors open
+  const cull = []; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; cull.push(o); } }); renderer.render(scene, camera); for (const o of cull) o.frustumCulled = true;
+}
+function reveal() { const d = DR.doors.find(d => d.name === 'front'), on = d.open > 0 || d.target > 0 || d.knockAt >= 0 || !!window.__showAll; if (on === shown) return; shown = on; for (const o of inner) o.layers.mask = on ? 1 : 0; }
+// the headset build: lighting worked out at each corner of the mesh instead of at every pixel (Lambert), which the Quest
+// can afford; metal keeps a soft reflection of the room
+function nrmUV2(m) {
+  // the baked normal map reads the second UV set, so painted faces and tiled cloth keep their own; alpha may carry carving shadow
+  m.userData.nrmUV2 = true;
+  m.normalMap.updateMatrix(); const nrmT = { value: m.normalMap.matrix };   // the packer's UV scale and offset for this map
+  m.onBeforeCompile = sh => {
+    sh.uniforms.nrmT = nrmT;
+    sh.vertexShader = sh.vertexShader.replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\n#if !defined( USE_LIGHTMAP ) && !defined( USE_AOMAP )\nattribute vec2 uv2;\n#endif\nuniform mat3 nrmT;\nvarying vec2 vNUv;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvNUv = ( nrmT * vec3( uv2, 1.0 ) ).xy;');
+    let f = sh.fragmentShader.replace('#include <normalmap_pars_fragment>', 'varying vec2 vNUv;\n' + THREE.ShaderChunk.normalmap_pars_fragment.replace(/vUv/g, 'vNUv'))
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/vUv/g, 'vNUv'));
+    if (m.userData.aoA) f = f.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= texture2D( normalMap, vNUv ).a * ' + m.userData.aoA.toFixed(3) + ';');
+    sh.fragmentShader = f;
+  };
+  m.customProgramCacheKey = () => 'nrmUV2' + (m.userData.aoA || '');
+  m.needsUpdate = true;
+}
+window.__nrmUV2 = nrmUV2;
+function liteMaterials() {
+  const conv = m => {
+    if (!m || !m.isMeshStandardMaterial) return m;
+    if (/^(Gold|Gem)/.test(m.name) || m.metalness >= 0.6 || rvMats.has(m)) return m;   // gold, gems and the polished Ratnavedi keep their real shine
+    const n = new THREE.MeshLambertMaterial({ name: m.name, map: m.map, color: m.color, emissive: m.emissive, emissiveMap: m.emissiveMap, emissiveIntensity: m.emissiveIntensity,
+      transparent: m.transparent, opacity: m.opacity, side: m.side, alphaTest: m.alphaTest, vertexColors: m.vertexColors, depthWrite: m.depthWrite });
+    if (m.metalness > 0.3 && m.envMap) { n.envMap = m.envMap; n.combine = THREE.MixOperation; n.reflectivity = 0.35 * m.metalness; }
+    if (m.onBeforeCompile && m.onBeforeCompile.toString().includes('vWY')) n.onBeforeCompile = m.onBeforeCompile;
+    if (m.normalMap) { n.normalMap = m.normalMap; n.normalScale = m.normalScale.clone(); if (m.userData.nrmUV2) { n.userData.aoA = m.userData.aoA; nrmUV2(n); } }
+    return n;
+  };
+  const cache = new Map(), rvMats = new Set();
+  if (window.__rv) window.__rv.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => rvMats.add(m)); });
+  scene.traverse(o => {
+    if (!o.isMesh || !o.material) return;
+    const one = m => { if (!cache.has(m)) cache.set(m, conv(m)); return cache.get(m); };
+    o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+  });
+}
+function frame(t) {
+  const tA = performance.now();
+  t = (t || 0) / 1000;
+  if (props) props.update(t);
+  for (const f of flames) { const n = Math.sin(t * 7.3 + f.ph) * 0.5 + Math.sin(t * 13.1 + f.ph * 2) * 0.3 + Math.sin(t * 2.1 + f.ph) * 0.2; f.l.intensity = f.base * (1 + 0.08 * n); f.core.scale.y = 0.024 * (1 + 0.08 * n); }
+  const dt = Math.min(0.1, Math.max(0.001, t - (frame.last ?? t))); frame.last = t;
+  if (DR) DR.update(performance.now() / 1000, dt);
+  if (phone && phone.on) phone.update(dt);
+  if (nav) nav.update(dt);
+  if (smog) { smog.update(t); smog.group.visible = !(view === 'top' && (!nav || nav.mode === 'orbit')) && !smog.group.userData.diagOff; }
+  if (!nav || nav.mode === 'orbit') controls.update();
+  const cut = (!nav || nav.mode === 'orbit') && view !== 'door';      // the cut-away walls only in the overview views
+  if (room) { if (cut) room.update(camera); else for (const c of room.group.children) c.visible = true; }
+  if (LITE) scene.traverse(o => { if (o.isLight && o.castShadow) o.castShadow = false; });   // no shadow maps in the headset build
+  if (hall) { hall.update(t); reveal(); }
+  const tB = performance.now();
+  if (phone && phone.on) phone.render(); else renderer.render(scene, camera);
+  if (window.__fps) window.__fps(t);
+  if (window.__diagUpdate) window.__diagUpdate(dt, tB - tA, performance.now() - tB);
+  for (const { d, pos } of labels) { v.copy(pos).project(camera); const vis = v.z < 1; d.style.display = vis ? '' : 'none'; if (vis) { d.style.left = ((v.x + 1) / 2 * innerWidth) + 'px'; d.style.top = ((1 - v.y) / 2 * innerHeight) + 'px'; } }
+}
+renderer.setAnimationLoop(frame);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+}
+if (/[?&]fps/.test(location.search)) import('./board.js').then(m => m.setup());
+</script>
+</body>
+</html>
