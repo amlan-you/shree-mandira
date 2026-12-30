@@ -1,7 +1,7 @@
 // Walking up to the Kala Hata dwara and knocking: first-person walking on desktop and phone, and WebXR for a headset.
 // The visitor starts a few feet outside the front doors, facing them; a knock opens them onto the darshan.
 import * as THREE from 'three';
-import { audio } from './doors.js?v=7';
+import { audio } from './doors.js?v=8';
 
 export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 0, extraBoxes = [], outside = null, hint, onMode }) {
   const EYE = 1.6, R = 0.28, SPEED = 1.5;

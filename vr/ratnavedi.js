@@ -1,7 +1,7 @@
 // The carved Ratnavedi: a stepped black-stone platform with lotus-petal bands, bead rows, mouldings and a chevron centre panel.
 // Everything is built here as geometry; repeated parts (petals, beads) are instanced.
 import * as THREE from 'three';
-import { PETAL_TILE } from './petaltile.js?v=7';
+import { PETAL_TILE } from './petaltile.js?v=8';
 
 // fine black-grain stone, no joints
 function stoneTexture(rep) {
