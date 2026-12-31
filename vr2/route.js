@@ -5,7 +5,7 @@ import * as THREE from 'three';
 const D = new URL('../route2/', import.meta.url).href;
 const get = async n => { const r = await fetch(D + n); if (!r.ok) throw new Error('could not load ' + n); return r; };
 async function bytes(n, k) {   // kept in parts small enough to upload, packed with gzip
-  const p = await Promise.all(Array.from({ length: k }, async (_, i) => (await get(n + i + '.bin?v=14')).blob()));
+  const p = await Promise.all(Array.from({ length: k }, async (_, i) => (await get(n + i + '.bin?v=16')).blob()));
   return new Uint8Array(await new Response(new Blob(p).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
 const unsh = (b, o, n, k) => { const r = new Uint8Array(n * k); for (let j = 0; j < k; j++) { const s = o + j * n; for (let i = 0, q = j; i < n; i++, q += k) r[q] = b[s + i]; } return r; };   // bytes were stored kind by kind
@@ -23,8 +23,8 @@ const v3 = v => `vec3(${v.x.toFixed(6)}, ${v.y.toFixed(6)}, ${v.z.toFixed(6)})`;
 const RAYS = `uniform highp sampler3D ry; uniform float rs, rk;
   vec3 shafts(vec3 v){ float a = dot(v, ${v3(SUN)}); if (a < 0.12) return vec3(0.0); vec2 p = vec2(dot(v, ${v3(SU)}), dot(v, ${v3(SV)})) / a; float q = length(p); float k = texture(ry, vec3(atan(p.y, p.x) * 0.15915494, q / (q + 0.35), rs)).r; return vec3(1.0, 0.49, 0.16) * (k * k * rk * smoothstep(0.12, 0.35, a)); }`;
 export async function buildRoute(renderer) {
-  const M = await (await get('meta.json?v=14')).json(), gl = renderer.getContext(), nv = M.nv, nt = M.nt;
-  const [rayB, pb, ab, ib, mb, lm, shB, skyB, ...sheets] = await Promise.all([bytes('r', 1), bytes('p', M.parts.p), bytes('a', M.parts.a), bytes('i', M.parts.i), bytes('m', M.parts.m), pic('light.jpg?v=14'), pic('sheen.webp?v=14'), pic('sky.webp?v=14'), ...Array.from({ length: M.sheets }, (_, i) => pic('tex' + i + '.webp?v=14'))]);
+  const M = await (await get('meta.json?v=16')).json(), gl = renderer.getContext(), nv = M.nv, nt = M.nt;
+  const [rayB, pb, ab, ib, mb, lm, shB, skyB, ...sheets] = await Promise.all([bytes('r', 1), bytes('p', M.parts.p), bytes('a', M.parts.a), bytes('i', M.parts.i), bytes('m', M.parts.m), pic('light.jpg?v=16'), pic('sheen.webp?v=16'), pic('sky.webp?v=16'), ...Array.from({ length: M.sheets }, (_, i) => pic('tex' + i + '.webp?v=16'))]);
   const attr = (A, b, k, nrm) => new THREE.BufferAttribute(new A(b.buffer), k, nrm), g0 = {};
   g0.position = attr(Float32Array, unsh(pb, 0, nv, 12), 3); g0.u = attr(Uint16Array, unsh(ab, 0, nv, 4), 2); g0.l = attr(Uint16Array, unsh(ab, nv * 4, nv, 4), 2, true); 
   { const c = unsh(ab, nv * 8, nv, 6), y = ab.subarray(nv * 14, nv * 15), q = new Uint16Array(nv * 4), s = new Uint16Array(c.buffer); for (let i = 0; i < nv; i++) { q[i * 4] = s[i * 3]; q[i * 4 + 1] = s[i * 3 + 1]; q[i * 4 + 2] = s[i * 3 + 2]; q[i * 4 + 3] = y[i]; } g0.c = new THREE.BufferAttribute(q, 4, false); }
