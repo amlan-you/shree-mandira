@@ -53,6 +53,11 @@ export async function buildHall(d) {   // d: the front doors, from buildDoors
   scene.add(exit);
   // the doors: frames stay, the two carved leaves go onto the darshan's own hinges and swing with them
   const dm = baked(ld, M.door, null); dm.polygonOffset = true; dm.polygonOffsetFactor = -2; dm.polygonOffsetUnits = -8;
+  // swung open, the leaves leave the hall's light behind and take the sanctum's dark
+  const lm2 = dm.clone(); lm2.uniforms.lm.value = ld; lm2.vertexShader = 'attribute vec2 uv2; varying vec2 vL; varying vec3 vP; void main(){ vL = uv2; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
+  lm2.fragmentShader = `precision highp float; uniform sampler2D lm; varying vec2 vL; varying vec3 vP; ${TONE} ${d.inside}
+    void main(){ vec3 l = texture2D(lm, vL).rgb; float a = dot(l, vec3(0.3, 0.59, 0.11)); l = l * l * ${M.door.toFixed(4)};
+      gl_FragColor = vec4(mix(roomS(gildS(clamp(a * a * 1.6, 0.0, 1.0)) * roomE(vP)), toS(film(l)), smoothstep(-0.4, 0.12, wallQ(vP))), 1.0); }`;
   const parts = [[], [], []];
   for (let i = 0; i < door.length; i += 30) { let leaf = true, z = 0; for (let k = 0; k < 3; k++) { const x = door[i + k * 10], q = door[i + k * 10 + 2]; if (x > -0.075 || x < -0.2 || Math.abs(q) > d.clear / 2 + 0.01 || door[i + k * 10 + 1] > d.Hd + 0.01) leaf = false; z += q; }
     parts[leaf ? (z < 0 ? 1 : 2) : 0].push(...door.subarray(i, i + 30)); }
@@ -62,7 +67,7 @@ export async function buildHall(d) {   // d: the front doors, from buildDoors
     for (let i = 0; i < f.length; i += 10) { const x = f[i], y = f[i + 1], z = f[i + 2];
       if (Math.abs(f[i + 3]) < 0.5) { f[i + 8] = 0.012 + (x + 0.2) * 0.1; f[i + 9] = 0.016 + 0.89 * Math.min(1, Math.max(0, y / d.Hd)); }   // the leaf's own edges were baked shut, black: they take the gold of its border
       f[i] = -z - p.x; f[i + 1] = y - p.y; f[i + 2] = x - p.z; }
-    const m = new THREE.Mesh(geo(f), dm); m.name = 'bakedLeaf'; l.pivot.add(m); scene.userData.leaves = (scene.userData.leaves || 0) + f.length / 30; });
+    const m = new THREE.Mesh(geo(f), lm2); m.name = 'bakedLeaf'; l.pivot.add(m); scene.userData.leaves = (scene.userData.leaves || 0) + f.length / 30; });
   // the brass keeps a live reflection, from a picture of this room
   const bm = new THREE.ShaderMaterial({ uniforms: { env: { value: en }, hallI: { value: new THREE.Matrix4() } },
     vertexShader: 'varying vec3 vN, vP, vC; uniform mat4 hallI; void main(){ vN = normal; vec4 w = modelMatrix * vec4(position, 1.0); vP = position; vC = (hallI * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * w; }',

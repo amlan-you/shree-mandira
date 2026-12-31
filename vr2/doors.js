@@ -1,7 +1,7 @@
 // Kala Hata dwara: the metal-clad double doors and their carved stone frame, built for both doorways of the room
 // (Amlan's reference images, 24 Dec 2026). The doors start closed; a knock opens them inward onto the darshan.
 import * as THREE from 'three';
-import { DOOR } from './walls.js?v=12';
+import { DOOR } from './walls.js?v=13';
 import * as TX from '../darshan/door_tex.js';
 
 const loader = new THREE.TextureLoader();
@@ -74,16 +74,28 @@ export function buildDoors(room, { envMap = null } = {}) {
   const sides = (src, rx = 1, ry = 1) => { const t = tex(src); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); return t; };
   const stoneCol = new THREE.Color(0x3a2c22).convertSRGBToLinear();
   const plain = new THREE.MeshStandardMaterial({ color: stoneCol, roughness: 0.95 });
+  // the dark of the sanctum (31 Dec, Amlan): whatever of a door stands inside the wall takes the light measured on the brick beside it, never the
+  // hall's: warm and low by the front door, rising along the side wall towards the deities
+  const g4 = v => `vec4(${v.map(x => x.toFixed(4)).join(', ')})`, walls = room.openings.map(o => g4([o.out.x, o.out.y, o.out.z, o.T - o.out.dot(o.c)]));
+  const INSIDE = `
+    float wallQ(vec3 p){ float q = -99.0; ${walls.map(w => `q = max(q, dot(vec4(p, 1.0), ${w}));`).join(' ')} return q; }   // under 0: past a wall's inner face, in the room
+    vec3 roomE(vec3 p){ return vec3(1.0, 0.78, 0.58) * exp(mix(log(0.95), log(0.125), clamp((p.z - 1.6) / 4.6, 0.0, 1.0))); }
+    vec3 gildS(float k){ return mix(vec3(0.030, 0.014, 0.006), vec3(0.40, 0.205, 0.070), k); }
+    vec3 roomS(vec3 c){ c *= 1.75; c = vec3(dot(c, vec3(.59719,.35458,.04823)), dot(c, vec3(.076,.90834,.01566)), dot(c, vec3(.0284,.13383,.83777)));
+      c = (c * (c + .0245786) - .000090537) / (c * (.983729 * c + .432951) + .238081);
+      c = clamp(vec3(dot(c, vec3(1.60475,-.53108,-.07367)), dot(c, vec3(-.10208,1.10813,-.00605)), dot(c, vec3(-.00327,-.07276,1.07602))), 0., 1.);
+      return mix(1.055 * pow(c, vec3(.41666)) - .055, c * 12.92, vec3(lessThanEqual(c, vec3(.0031308)))); }`;
   // the frame (31 Dec, Amlan): the carvings of the photo, clad in the same aged gold as the leaves, so door and frame read as one. Its light is
   // the hall's lamp in front and the diyas behind, written in: no side of it goes black
   const carved = src => { const t = tex(src), q = tex(src); t.encoding = q.encoding = THREE.LinearEncoding;
     return new THREE.ShaderMaterial({ name: 'frameGold', uniforms: { t: { value: t } }, extensions: { derivatives: true },
       vertexShader: 'varying vec2 vU; varying vec3 vP, vN; void main(){ vU = uv; vN = normal; vP = position + vec3(modelMatrix[0].x * 0.0); vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: `precision highp float; uniform sampler2D t; varying vec2 vU; varying vec3 vP, vN; const vec3 Y = vec3(0.3, 0.59, 0.11);
+      fragmentShader: `precision highp float; uniform sampler2D t; varying vec2 vU; varying vec3 vP, vN; const vec3 Y = vec3(0.3, 0.59, 0.11); ${INSIDE}
         void main(){ float a = dot(texture2D(t, vU).rgb, Y), m = dot(texture2D(t, vU, 4.5).rgb, Y); float k = clamp(0.5 + (a - m) * 3.2, 0.0, 1.0);   // the carving alone, freed of the photo's own dark patches
           vec3 n = normalize(vN); vec3 l = L0 - vP; float d = length(l); vec3 l2 = L1 - vP; float d2 = length(l2);
           float e = (0.45 + 0.55 * max(0.0, dot(n, l / d))) * 34.0 / (22.0 + d * d); e = max(e, (0.45 + 0.55 * max(0.0, dot(n, l2 / d2))) * 13.0 / (14.0 + d2 * d2)); e *= 0.45 + 0.55 * smoothstep(-0.4, 2.6, vP.y - FY);
-          float x = clamp((0.10 + 0.90 * pow(k, 1.5)) * sqrt(e) * GAIN, 0.0, 1.0); gl_FragColor = vec4(0.10 + 0.80 * x, 0.030 + 0.64 * pow(x, 1.27), 0.008 + 0.35 * pow(x, 1.65), 1.0); }` }); };
+          float x = clamp((0.10 + 0.90 * pow(k, 1.5)) * sqrt(e) * GAIN, 0.0, 1.0); vec3 hallC = vec3(0.10 + 0.80 * x, 0.030 + 0.64 * pow(x, 1.27), 0.008 + 0.35 * pow(x, 1.65));
+          gl_FragColor = vec4(mix(roomS(gildS(pow(k, 1.7)) * roomE(vP) * 0.6), hallC, smoothstep(0.02, 0.13, wallQ(vP))), 1.0); }` }); };
   const M = { jambL: carved(TX.jambL), jambR: carved(TX.jambR), lintel: carved(TX.lintel), cornice: carved(TX.cornice),
     sill: carved(TX.sill, 0.006), pilL: carved(TX.pilL), pilR: carved(TX.pilR) };
   // the leaves: the photo of both doors, split down the middle; brass-and-silver sheen from the room's soft reflections
@@ -93,9 +105,17 @@ export function buildDoors(room, { envMap = null } = {}) {
     if (envMap) { m.envMap = envMap; m.envMapIntensity = 0.8; }
     return m;
   };
-  const edge = (() => { const t = tex(TX.door); t.repeat.set(0.022, 1); t.offset.set(0.004, 0); return new THREE.MeshBasicMaterial({ map: t, color: 0x8a6a48, toneMapped: false }); })();
+  // the leaves from inside, and their edges: the same photo, its silver turned to the frame's aged gold, in the room's own dark
+  const innerMat = (rx, ox) => new THREE.ShaderMaterial({ name: 'leafInside', uniforms: { t: { value: (() => { const t = tex(TX.door); t.encoding = THREE.LinearEncoding; return t; })() } },
+    vertexShader: `varying vec2 vU; varying vec3 vP; void main(){ vU = vec2(uv.x * ${rx.toFixed(4)} + ${ox.toFixed(4)}, uv.y); vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `precision highp float; uniform sampler2D t; varying vec2 vU; varying vec3 vP; ${INSIDE}
+      void main(){ float a = dot(texture2D(t, vU).rgb, vec3(0.3, 0.59, 0.11)); gl_FragColor = vec4(roomS(gildS(clamp(pow(a, 1.8) * 1.5, 0.0, 1.0)) * roomE(vP)), 1.0); }` });
+  const edge = innerMat(0.022, 0.004);
   const brass = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xb8913f).convertSRGBToLinear(), metalness: 0.9, roughness: 0.3 });
   if (envMap) { brass.envMap = envMap; brass.envMapIntensity = 1.6;  }
+  brass.onBeforeCompile = sh => {   // the rings too go dark once the leaves have carried them into the room
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRW;').replace('#include <project_vertex>', '#include <project_vertex>\nvRW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRW;' + INSIDE).replace('#include <dithering_fragment>', '#include <dithering_fragment>\n{ vec3 e = pow(roomE(vRW), vec3(0.4545)); gl_FragColor.rgb = mix(min(gl_FragColor.rgb, vec3(0.75, 0.55, 0.30)) * e * 0.55, gl_FragColor.rgb, smoothstep(-0.3, 0.12, wallQ(vRW))); }'); };
 
   { const f = room.openings.find(o => o.name === 'front') || room.openings[0], g3 = v => `vec3(${v.toArray().map(x => x.toFixed(4)).join(', ')})`;   // where the lamps stand, in the room's axes
     const a = f.c.clone().addScaledVector(f.out, 7.5).setY(f.c.y + 4.6), b = f.c.clone().addScaledVector(f.out, -4.5).setY(f.c.y + 3.0);
@@ -136,7 +156,7 @@ export function buildDoors(room, { envMap = null } = {}) {
     for (const sd of [-1, 1]) {
       const pivot = new THREE.Group(); pivot.position.set(sd * (clear / 2), sill, zh); g.add(pivot);
       const front = sd < 0 ? leafMat(0, 0.5, false) : leafMat(0.5, 1, false);
-      const back = sd < 0 ? leafMat(0, 0.5, true) : leafMat(0.5, 1, true);   // the inner face shows the same cladding
+      const back = sd < 0 ? innerMat(-0.5, 0.5) : innerMat(-0.5, 1);   // the inner face shows the same cladding
       const leaf = box(lwid, Hl, th, [edge, edge, edge, edge, front, back]);
       leaf.position.set(-sd * lwid / 2, Hl / 2, 0); pivot.add(leaf);
       // a ring knocker on each leaf, where the photo has them (48.7% up, 9.5% of the width in from the meeting edge)
@@ -147,7 +167,7 @@ export function buildDoors(room, { envMap = null } = {}) {
       leaves.push({ pivot, leaf, sd });
       colliders.push(leaf);
     }
-    const d = { name: op.name, group: g, leaves, open: 0, target: 0, opening: false, knockAt: -1, Hd, clear, op,
+    const d = { name: op.name, inside: INSIDE, group: g, leaves, open: 0, target: 0, opening: false, knockAt: -1, Hd, clear, op,
       // a point a step in front of the doors (outside), used to walk the visitor up to them
       front: (dist) => op.c.clone().addScaledVector(op.out, dist) };
     for (const l of leaves) { l.leaf.userData.door = d; }
