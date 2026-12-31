@@ -1,7 +1,8 @@
 // Walking up to the Kala Hata dwara and knocking: first-person walking on desktop and phone, and WebXR for a headset.
 // The visitor starts a few feet outside the front doors, facing them; a knock opens them onto the darshan.
 import * as THREE from 'three';
-import { audio } from './doors.js?v=13';
+import { loadHands } from '../hands/hands.js?v=3';
+import { audio } from './doors.js?v=14';
 
 export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 0, extraBoxes = [], outside = null, hint, onMode }) {
   const EYE = 1.6, R = 0.28, SPEED = 1.5;
@@ -98,11 +99,23 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
   renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor');
   renderer.xr.setFoveation(1);                                         // the headset draws the edges of the view at lower detail
   const dolly = new THREE.Group(); scene.add(dolly);
-  // hands: with hand tracking, the joints drawn as small skin-toned spheres, as in the first Jagannath VR darshan;
-  // with controllers, nothing is drawn. There is no pointer and no teleport: you walk with the left stick (or on foot)
-  // and knock by rapping on the doors, or by pressing the trigger (or pinching) with your hand at the doors.
-  const jointGeo = new THREE.SphereGeometry(1, 10, 8);
-  const skin = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xc68f63).convertSRGBToLinear(), roughness: 0.75 });
+  // hands (31 Dec, Amlan): real ones, a man's or a woman's, chosen on the first screen; they bend with the visitor's own fingers. With controllers,
+  // nothing is drawn. There is no pointer and no teleport: you walk with the left stick (or on foot) and knock by rapping on the doors, or by
+  // pressing the trigger (or pinching) with your hand at the doors.
+  const sets = {}; let kind = 'm', zone = null;
+  function setHands(k) { kind = k; if (!sets[k]) sets[k] = loadHands(k === 'w' ? '_w' : '').then(h => { sets[k].h = h; for (const m of [h.left.mesh, h.right.mesh]) { scene.add(m); m.name = 'hand'; }
+    for (const u of ['skin', 'nrm']) renderer.initTexture(h.mat.uniforms[u].value); renderer.compile(h.right.mesh, camera); return h; }).catch(e => { delete sets[k]; console.warn('hands', e); }); return sets[k]; }
+  const light = { L: [new THREE.Vector3(), new THREE.Vector3()], C: [new THREE.Vector3(), new THREE.Vector3()], sky: new THREE.Vector3(), ground: new THREE.Vector3() }, lv = new THREE.Vector3();
+  function lightHands(dt) {   // the light of the place you stand in, turning gently into the next
+    const z = zone && zone(head); if (!z) return; const k = light.set ? 1 - Math.exp(-dt * 2.5) : 1; light.set = true;
+    for (const i of [0, 1]) { light.L[i].lerp(lv.fromArray(z.L[i]), k); light.C[i].lerp(lv.fromArray(z.C[i]), k); } light.sky.lerp(lv.fromArray(z.sky), k); light.ground.lerp(lv.fromArray(z.ground), k);
+    const h = sets[kind] && sets[kind].h; if (h) for (const i of [0, 1]) { h.light.L.value[i].copy(light.L[i]); h.light.C.value[i].copy(light.C[i]); } if (h) { h.light.sky.value.copy(light.sky); h.light.ground.value.copy(light.ground); }
+  }
+  function drawHands(dt) {
+    const now = performance.now() / 1000, set = sets[kind] && sets[kind].h; for (const k in sets) if (sets[k].h && k !== kind) sets[k].h.left.mesh.visible = sets[k].h.right.mesh.visible = false;
+    if (!set) return; const near = camera.near < 0.2; dolly.updateMatrixWorld(true); camera.getWorldPosition(head); lightHands(dt);   // in the flight the view starts half a metre out: hands would be cut open
+    for (const s of ['left', 'right']) { const st = ctrls.find(c => c.src && c.src.hand && c.src.handedness === s); const on = set[s].follow(near && st ? st.hand : null, now); if (!near) set[s].mesh.visible = false; }
+  }
   const nearDoor = p => {                                               // a closed door whose face is within 0.5 m of p
     for (const d of D.doors) {
       if (d.target > 0 || d.knockAt >= 0) continue;
@@ -115,10 +128,9 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
     const c = renderer.xr.getController(i); dolly.add(c);
     const g = renderer.xr.getControllerGrip(i); dolly.add(g);
     const hand = renderer.xr.getHand(i); dolly.add(hand);
-    const joints = new THREE.InstancedMesh(jointGeo, skin, 26); joints.count = 0; joints.visible = false; joints.frustumCulled = false; scene.add(joints);
-    const st = { c, g, hand, joints, src: null, last: new THREE.Vector3(), v: new THREE.Vector3(), lastKnock: 0, turned: false, prevJ: new Map() };
+    const st = { c, g, hand, src: null, last: new THREE.Vector3(), v: new THREE.Vector3(), lastKnock: 0, turned: false, prevJ: new Map() };
     c.addEventListener('connected', e => { st.src = e.data; });
-    c.addEventListener('disconnected', () => { st.src = null; joints.count = 0; joints.visible = false; });
+    c.addEventListener('disconnected', () => { st.src = null; });
     c.addEventListener('select', () => {                                // trigger or pinch, at the doors: knock
       if (!st.src) return;
       const p = new THREE.Vector3();
@@ -154,7 +166,7 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
   // ---- every frame ----
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), head = new THREE.Vector3(), lp = new THREE.Vector3(), wq = new THREE.Quaternion();
   function update(dt) {
-    if (ride) { for (const st of ctrls) st.joints.visible = false; ride(dt); return; }
+    if (ride) { ride(dt); if (mode === 'vr') drawHands(dt); return; }
     if (mode === 'walk') {
       let mx = 0, mz = 0;
       if (keys.KeyW || keys.ArrowUp) mz += 1; if (keys.KeyS || keys.ArrowDown) mz -= 1;
@@ -176,6 +188,7 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
     if (mode === 'vr') {
       const now = performance.now() / 1000;
       camera.getWorldPosition(head);
+      drawHands(dt); camera.getWorldPosition(head);
       for (const st of ctrls) {
         const gp = st.src && st.src.gamepad;
         if (gp && gp.axes.length >= 4) {
@@ -194,14 +207,6 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
             } else if (Math.abs(ax) < 0.3) st.turned = false;
           }
         }
-        // hand tracking: draw the joints
-        if (st.src && st.src.hand) {   // only a hand the headset truly sees: an unseen one left a dot where it was last placed
-          let n = 0; const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), sc = new THREE.Vector3(), jp = new THREE.Vector3(), wr = st.hand.joints.wrist; let ok = !!(wr && wr.visible && st.hand.visible), far = 0;
-          if (ok) { const wp = wr.position; ok = wp.lengthSq() > 1e-4; for (const name in st.hand.joints) { const j = st.hand.joints[name]; if (j.visible) far = Math.max(far, j.position.distanceTo(wp)); } ok = ok && far > 0.05 && far < 0.4; }
-          if (ok) for (const name in st.hand.joints) { const j = st.hand.joints[name]; if (!j.visible) continue; j.getWorldPosition(jp);
-            m4.compose(jp, q0, sc.setScalar((j.jointRadius || 0.008) * 1.05)); st.joints.setMatrixAt(n++, m4); if (n >= 26) break; }
-          st.joints.count = n; st.joints.visible = n > 0; st.joints.instanceMatrix.needsUpdate = true;
-        } else { st.joints.count = 0; st.joints.visible = false; }
         // a real knock: the hand (knuckles, or the controller) meeting the door face, moving towards it
         if (st.src && st.src.hand) { const j = st.hand.joints['middle-finger-phalanx-proximal'] || st.hand.joints['index-finger-tip']; if (j && j.visible) j.getWorldPosition(lp); else continue; }
         else st.g.getWorldPosition(lp);
@@ -224,5 +229,5 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
   const phone = { setLook: q => { lookQ = q; }, pick, act: (hit, eye) => act(hit, eye), get gliding() { return !!glide; }, say };
   const setRide = f => { ride = f; }, hush = q => { quiet = q; if (q && hint) hint.style.display = 'none'; };
   const place = (p, y) => { pos.set(p.x, 0, p.z); yaw = y; pitch = 0; glide = null; if (mode === 'walk') { camera.fov = 62; camera.updateProjectionMatrix(); } say(matchMedia('(pointer:coarse)').matches ? 'Tap the doors to knock. Tap the floor to walk, drag to look.' : 'Click the doors to knock. Drag to look, W A S D to walk.'); };
-  return { setRide, hush, place, dolly, update, setMode, setStart, get mode() { return mode; }, enterVR, xrOK, start, startYaw, phone };
+  return { setHands, set zone(f) { zone = f; }, ctrls, setRide, hush, place, dolly, update, setMode, setStart, get mode() { return mode; }, enterVR, xrOK, start, startYaw, phone };
 }
