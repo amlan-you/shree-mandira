@@ -1,7 +1,7 @@
 // Kala Hata dwara: the metal-clad double doors and their carved stone frame, built for both doorways of the room
 // (Amlan's reference images, 24 Dec 2026). The doors start closed; a knock opens them inward onto the darshan.
 import * as THREE from 'three';
-import { DOOR } from './walls.js?v=11';
+import { DOOR } from './walls.js?v=12';
 import * as TX from '../darshan/door_tex.js';
 
 const loader = new THREE.TextureLoader();
@@ -74,8 +74,16 @@ export function buildDoors(room, { envMap = null } = {}) {
   const sides = (src, rx = 1, ry = 1) => { const t = tex(src); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); return t; };
   const stoneCol = new THREE.Color(0x3a2c22).convertSRGBToLinear();
   const plain = new THREE.MeshStandardMaterial({ color: stoneCol, roughness: 0.95 });
-  const carved = (src, bump = 0.012) => { const t = tex(src), b = tex(src, false);
-    return new THREE.MeshStandardMaterial({ map: t, bumpMap: b, bumpScale: bump, roughness: 0.9, color: 0xd8d2cc }); };
+  // the frame (31 Dec, Amlan): the carvings of the photo, clad in the same aged gold as the leaves, so door and frame read as one. Its light is
+  // the hall's lamp in front and the diyas behind, written in: no side of it goes black
+  const carved = src => { const t = tex(src), q = tex(src); t.encoding = q.encoding = THREE.LinearEncoding;
+    return new THREE.ShaderMaterial({ name: 'frameGold', uniforms: { t: { value: t } }, extensions: { derivatives: true },
+      vertexShader: 'varying vec2 vU; varying vec3 vP, vN; void main(){ vU = uv; vN = normal; vP = position + vec3(modelMatrix[0].x * 0.0); vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `precision highp float; uniform sampler2D t; varying vec2 vU; varying vec3 vP, vN; const vec3 Y = vec3(0.3, 0.59, 0.11);
+        void main(){ float a = dot(texture2D(t, vU).rgb, Y), m = dot(texture2D(t, vU, 4.5).rgb, Y); float k = clamp(0.5 + (a - m) * 3.2, 0.0, 1.0);   // the carving alone, freed of the photo's own dark patches
+          vec3 n = normalize(vN); vec3 l = L0 - vP; float d = length(l); vec3 l2 = L1 - vP; float d2 = length(l2);
+          float e = (0.45 + 0.55 * max(0.0, dot(n, l / d))) * 34.0 / (22.0 + d * d); e = max(e, (0.45 + 0.55 * max(0.0, dot(n, l2 / d2))) * 13.0 / (14.0 + d2 * d2)); e *= 0.45 + 0.55 * smoothstep(-0.4, 2.6, vP.y - FY);
+          float x = clamp((0.10 + 0.90 * pow(k, 1.5)) * sqrt(e) * GAIN, 0.0, 1.0); gl_FragColor = vec4(0.10 + 0.80 * x, 0.030 + 0.64 * pow(x, 1.27), 0.008 + 0.35 * pow(x, 1.65), 1.0); }` }); };
   const M = { jambL: carved(TX.jambL), jambR: carved(TX.jambR), lintel: carved(TX.lintel), cornice: carved(TX.cornice),
     sill: carved(TX.sill, 0.006), pilL: carved(TX.pilL), pilR: carved(TX.pilR) };
   // the leaves: the photo of both doors, split down the middle; brass-and-silver sheen from the room's soft reflections
@@ -85,9 +93,13 @@ export function buildDoors(room, { envMap = null } = {}) {
     if (envMap) { m.envMap = envMap; m.envMapIntensity = 0.8; }
     return m;
   };
-  const edge = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x6b5a3a).convertSRGBToLinear(), metalness: 0.6, roughness: 0.45 });
+  const edge = (() => { const t = tex(TX.door); t.repeat.set(0.022, 1); t.offset.set(0.004, 0); return new THREE.MeshBasicMaterial({ map: t, color: 0x8a6a48, toneMapped: false }); })();
   const brass = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xb8913f).convertSRGBToLinear(), metalness: 0.9, roughness: 0.3 });
-  if (envMap) { brass.envMap = envMap; brass.envMapIntensity = 1.6; edge.envMap = envMap; }
+  if (envMap) { brass.envMap = envMap; brass.envMapIntensity = 1.6;  }
+
+  { const f = room.openings.find(o => o.name === 'front') || room.openings[0], g3 = v => `vec3(${v.toArray().map(x => x.toFixed(4)).join(', ')})`;   // where the lamps stand, in the room's axes
+    const a = f.c.clone().addScaledVector(f.out, 7.5).setY(f.c.y + 4.6), b = f.c.clone().addScaledVector(f.out, -4.5).setY(f.c.y + 3.0);
+    for (const m of new Set(Object.values(M))) m.fragmentShader = m.fragmentShader.replace(/L0/g, g3(a)).replace(/L1/g, g3(b)).replace(/FY/g, f.c.y.toFixed(3)).replace(/GAIN/g, '1.22'); }
 
   const { J, sill, lintel, cornice, photo } = DOOR;
   const doors = [], colliders = [], knockables = [];
@@ -98,7 +110,7 @@ export function buildDoors(room, { envMap = null } = {}) {
     const basis = new THREE.Matrix4().makeBasis(op.along, new THREE.Vector3(0, 1, 0), op.out);
     g.quaternion.setFromRotationMatrix(basis); g.position.copy(op.c);
     // stone jambs (the carved inner frame), a little proud of the wall
-    const zj0 = -T, zj1 = 0.12, dj = zj1 - zj0;
+    const zj0 = -T - 0.03, zj1 = 0.12, dj = zj1 - zj0;
     for (const sd of [-1, 1]) {
       const fm = sd < 0 ? M.jambL : M.jambR;
       const m = box(J, Hd, dj, [fm, fm, fm, fm, fm, fm]);
@@ -109,8 +121,8 @@ export function buildDoors(room, { envMap = null } = {}) {
     const s = box(W, sill, T + 0.4, [M.sill, M.sill, M.sill, M.sill, M.sill, M.sill]); s.position.set(0, sill / 2, -T / 2 + 0.2); g.add(s);
     // lintel over the doors, reaching across onto the pilasters, and the cornice above it
     const lw = W + 2 * 0.40;
-    const li = box(lw, lintel, T + 0.2, [M.jambL, M.jambR, M.lintel, M.lintel, M.lintel, M.lintel]); li.position.set(0, Hd + lintel / 2, -T / 2 + 0.1); g.add(li);
-    const co = box(lw + 0.3, cornice, T + 0.5, [M.sill, M.sill, M.cornice, M.cornice, M.cornice, M.cornice]); co.position.set(0, Hd + lintel + cornice / 2, -T / 2 + 0.25); g.add(co);
+    const li = box(lw, lintel, T + 0.26, [M.jambL, M.jambR, M.lintel, M.lintel, M.lintel, M.lintel]); li.position.set(0, Hd + lintel / 2, -T / 2 + 0.07); g.add(li);
+    const co = box(lw + 0.3, cornice, T + 0.56, [M.sill, M.sill, M.cornice, M.cornice, M.cornice, M.cornice]); co.position.set(0, Hd + lintel + cornice / 2, -T / 2 + 0.22); g.add(co);
     // stone faces on the two posts outside the doorway (the pilasters in the photo)
     for (const sd of [-1, 1]) {
       const fm = sd < 0 ? M.pilL : M.pilR, ph = Hd + lintel;

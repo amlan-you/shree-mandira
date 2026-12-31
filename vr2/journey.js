@@ -25,7 +25,7 @@ export function setupJourney({ renderer, scene, camera, route, hall, nav, doors,
   const faceAt = s => { const q = clamp(s * 10, 0, FACE.length - 1.001), i = Math.floor(q); return FACE[i] + (FACE[i + 1] - FACE[i]) * (q - i); };
   // Amlan's speeds for the walk (30 Dec, his map in Figma, 348:1209): metres along the path, metres a second in the headset; smooth in between,
   // never above or below the two numbers either side. On a computer everything is 1.6 times as fast
-  const PACE = [[0, 2.0], [12, 1.5], [24, 2.0], [36, 2.4], [48, 2.4], [60, 2.2], [70, 1.5], [84, 2.0], [96, 2.2], [108, 2.2], [120, 1.5], [128, 1.8], [138, 1.5], [150, 1.8], [156, 2.0], [168, 1.6], [L, 1.6]];
+  const PACE = [[0, 2.0], [12, 1.5], [24, 2.0], [36, 2.4], [48, 2.4], [60, 2.2], [70, 1.5], [84, 2.0], [96, 2.2], [108, 2.2], [120, 1.5], [128, 1.8], [138, 1.5], [148.6, 1.8], [154.6, 2.0], [166.6, 1.6], [L, 1.6]];
   const paceAt = s => { let i = 0; while (i < PACE.length - 2 && s > PACE[i + 1][0]) i++; const [a, u] = PACE[i], [b, v] = PACE[i + 1]; return u + (v - u) * smooth((s - a) / (b - a)); };
   const fly = new THREE.CatmullRomCurve3([V([305.8, 38.5, -39.4]), V([168, 25, 0]), V([137.6, 6.5, 7.2]), V([128.6, 2.19, 6.7]), V([LAND[0], 1.69, LAND[1]])], false, 'centripetal'), flyL = fly.getLength();
   let u2 = 0; { let bd = 1e9; const q = V([168, 25, 0]); for (let i = 0; i <= 200; i++) { const d = fly.getPointAt(i / 200).distanceTo(q); if (d < bd) { bd = d; u2 = i / 200; } } }

@@ -3,14 +3,14 @@
 // has its time free for sharpness. The two diyas' share is kept apart, so it still flickers. The gold keeps a live reflection.
 import * as THREE from 'three';
 const D = new URL('../sanctum/', import.meta.url).href;
-const get = async n => { const r = await fetch(D + n + '?v=1'); if (!r.ok) throw new Error('could not load ' + n); return r; };
+const get = async n => { const r = await fetch(D + n + '?v=2'); if (!r.ok) throw new Error('could not load ' + n); return r; };
 const TONE = `vec3 film(vec3 c){ c *= 1.75; c = vec3(dot(c, vec3(.59719,.35458,.04823)), dot(c, vec3(.076,.90834,.01566)), dot(c, vec3(.0284,.13383,.83777)));
     c = (c * (c + .0245786) - .000090537) / (c * (.983729 * c + .432951) + .238081);
     return clamp(vec3(dot(c, vec3(1.60475,-.53108,-.07367)), dot(c, vec3(-.10208,1.10813,-.00605)), dot(c, vec3(-.00327,-.07276,1.07602))), 0., 1.); }
   vec3 toS(vec3 c){ return mix(1.055 * pow(c, vec3(.41666)) - .055, c * 12.92, vec3(lessThanEqual(c, vec3(.0031308)))); }`;
 export async function buildSanctum({ renderer, mid, envMap, brick, tile, slate, slateRep }) {
   const M = await (await get('meta.json')).json(), [b0, b1] = await Promise.all(['sanctum0.bin', 'sanctum1.bin'].map(async n => new Uint8Array(await (await get(n)).arrayBuffer()))), J = new Uint8Array(b0.length + b1.length), B = J.buffer; J.set(b0); J.set(b1, b0.length); const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const TL = new THREE.TextureLoader(), tex = (n, srgb) => new Promise((ok, no) => TL.load(D + n + '.webp?v=1', t => { t.encoding = srgb ? THREE.sRGBEncoding : THREE.LinearEncoding; t.anisotropy = aniso; ok(t); }, undefined, () => no(new Error('could not load ' + n))));
+  const TL = new THREE.TextureLoader(), tex = (n, srgb) => new Promise((ok, no) => TL.load(D + n + '.webp?v=2', t => { t.encoding = srgb ? THREE.sRGBEncoding : THREE.LinearEncoding; t.anisotropy = aniso; ok(t); }, undefined, () => no(new Error('could not load ' + n))));
   const group = new THREE.Group(), flick = { value: 1 }, P = M.parts; group.name = 'sanctum';
   const geo = k => { const p = P[k], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(B, p.p[0], p.p[1]), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(B, p.n[0], p.n[1]), 4, true)); if (p.u) g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(B, p.u[0], p.u[1]), 2, true)); if (p.f) g.setAttribute('uv2', new THREE.BufferAttribute(new Float32Array(B, p.f[0], p.f[1]), 2));
@@ -42,5 +42,7 @@ export async function buildSanctum({ renderer, mid, envMap, brick, tile, slate, 
         const m = p.kind === 'thread' ? new THREE.MeshBasicMaterial({ color: 0xd9d2c0 }) : new THREE.MeshStandardMaterial({ name: 'Gold_' + k, color: p.kind === 'gold' && p.tex ? new THREE.Color(1, 1, 1) : new THREE.Color(...p.color), map: p.tex ? T[p.who] : null, metalness: p.kind === 'gem' ? 0 : 0.9, roughness: p.kind === 'gem' ? 0.05 : 0.28, envMap, envMapIntensity: p.kind === 'gem' ? 2.4 : 1.35 });
         const q = new THREE.Mesh(g, m); q.name = k; q.matrixAutoUpdate = false; group.add(q); } })(),
   ]);
+  // the dark above the walls is closed: from some angles the temple's outside showed through up there
+  { const lid = new THREE.Mesh(new THREE.BoxGeometry(22, 0.4, 16.3), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide, toneMapped: false, fog: false })); lid.name = 'lid'; lid.geometry.translate(-0.35, 11.02, 0.2); lid.matrixAutoUpdate = false; group.add(lid); }
   return { group, update: t => { flick.value = 1 + 0.10 * (Math.sin(t * 7.3) * 0.5 + Math.sin(t * 13.1 + 2) * 0.3 + Math.sin(t * 2.1) * 0.4); } };
 }

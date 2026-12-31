@@ -1,7 +1,7 @@
 // Walking up to the Kala Hata dwara and knocking: first-person walking on desktop and phone, and WebXR for a headset.
 // The visitor starts a few feet outside the front doors, facing them; a knock opens them onto the darshan.
 import * as THREE from 'three';
-import { audio } from './doors.js?v=11';
+import { audio } from './doors.js?v=12';
 
 export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 0, extraBoxes = [], outside = null, hint, onMode }) {
   const EYE = 1.6, R = 0.28, SPEED = 1.5;
@@ -115,10 +115,10 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
     const c = renderer.xr.getController(i); dolly.add(c);
     const g = renderer.xr.getControllerGrip(i); dolly.add(g);
     const hand = renderer.xr.getHand(i); dolly.add(hand);
-    const joints = new THREE.InstancedMesh(jointGeo, skin, 26); joints.count = 0; joints.frustumCulled = false; scene.add(joints);
+    const joints = new THREE.InstancedMesh(jointGeo, skin, 26); joints.count = 0; joints.visible = false; joints.frustumCulled = false; scene.add(joints);
     const st = { c, g, hand, joints, src: null, last: new THREE.Vector3(), v: new THREE.Vector3(), lastKnock: 0, turned: false, prevJ: new Map() };
     c.addEventListener('connected', e => { st.src = e.data; });
-    c.addEventListener('disconnected', () => { st.src = null; joints.count = 0; });
+    c.addEventListener('disconnected', () => { st.src = null; joints.count = 0; joints.visible = false; });
     c.addEventListener('select', () => {                                // trigger or pinch, at the doors: knock
       if (!st.src) return;
       const p = new THREE.Vector3();
@@ -154,7 +154,7 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
   // ---- every frame ----
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), head = new THREE.Vector3(), lp = new THREE.Vector3(), wq = new THREE.Quaternion();
   function update(dt) {
-    if (ride) { ride(dt); return; }
+    if (ride) { for (const st of ctrls) st.joints.visible = false; ride(dt); return; }
     if (mode === 'walk') {
       let mx = 0, mz = 0;
       if (keys.KeyW || keys.ArrowUp) mz += 1; if (keys.KeyS || keys.ArrowDown) mz -= 1;
@@ -195,12 +195,13 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
           }
         }
         // hand tracking: draw the joints
-        if (st.src && st.src.hand) {
-          let n = 0; const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), sc = new THREE.Vector3(), jp = new THREE.Vector3();
-          for (const name in st.hand.joints) { const j = st.hand.joints[name]; if (!j.visible) continue; j.getWorldPosition(jp);
+        if (st.src && st.src.hand) {   // only a hand the headset truly sees: an unseen one left a dot where it was last placed
+          let n = 0; const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), sc = new THREE.Vector3(), jp = new THREE.Vector3(), wr = st.hand.joints.wrist; let ok = !!(wr && wr.visible && st.hand.visible), far = 0;
+          if (ok) { const wp = wr.position; ok = wp.lengthSq() > 1e-4; for (const name in st.hand.joints) { const j = st.hand.joints[name]; if (j.visible) far = Math.max(far, j.position.distanceTo(wp)); } ok = ok && far > 0.05 && far < 0.4; }
+          if (ok) for (const name in st.hand.joints) { const j = st.hand.joints[name]; if (!j.visible) continue; j.getWorldPosition(jp);
             m4.compose(jp, q0, sc.setScalar((j.jointRadius || 0.008) * 1.05)); st.joints.setMatrixAt(n++, m4); if (n >= 26) break; }
-          st.joints.count = n; st.joints.instanceMatrix.needsUpdate = true;
-        } else st.joints.count = 0;
+          st.joints.count = n; st.joints.visible = n > 0; st.joints.instanceMatrix.needsUpdate = true;
+        } else { st.joints.count = 0; st.joints.visible = false; }
         // a real knock: the hand (knuckles, or the controller) meeting the door face, moving towards it
         if (st.src && st.src.hand) { const j = st.hand.joints['middle-finger-phalanx-proximal'] || st.hand.joints['index-finger-tip']; if (j && j.visible) j.getWorldPosition(lp); else continue; }
         else st.g.getWorldPosition(lp);

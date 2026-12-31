@@ -56,10 +56,12 @@ export async function buildHall(d) {   // d: the front doors, from buildDoors
   const parts = [[], [], []];
   for (let i = 0; i < door.length; i += 30) { let leaf = true, z = 0; for (let k = 0; k < 3; k++) { const x = door[i + k * 10], q = door[i + k * 10 + 2]; if (x > -0.075 || x < -0.2 || Math.abs(q) > d.clear / 2 + 0.01 || door[i + k * 10 + 1] > d.Hd + 0.01) leaf = false; z += q; }
     parts[leaf ? (z < 0 ? 1 : 2) : 0].push(...door.subarray(i, i + 30)); }
-  const frames = new THREE.Mesh(geo(new Float32Array(parts[0])), dm); scene.add(frames);
+  // parts[0], the baked dark frame, is not drawn: the frame is gold now, see doors.js
   d.leaves.forEach(l => {   // hall (x, y, z) to door (-z along, y up, x out), then to the hinge
     const f = new Float32Array(parts[l.sd > 0 ? 1 : 2]), p = l.pivot.position;
-    for (let i = 0; i < f.length; i += 10) { const x = f[i], y = f[i + 1], z = f[i + 2]; f[i] = -z - p.x; f[i + 1] = y - p.y; f[i + 2] = x - p.z; }
+    for (let i = 0; i < f.length; i += 10) { const x = f[i], y = f[i + 1], z = f[i + 2];
+      if (Math.abs(f[i + 3]) < 0.5) { f[i + 8] = 0.012 + (x + 0.2) * 0.1; f[i + 9] = 0.016 + 0.89 * Math.min(1, Math.max(0, y / d.Hd)); }   // the leaf's own edges were baked shut, black: they take the gold of its border
+      f[i] = -z - p.x; f[i + 1] = y - p.y; f[i + 2] = x - p.z; }
     const m = new THREE.Mesh(geo(f), dm); m.name = 'bakedLeaf'; l.pivot.add(m); scene.userData.leaves = (scene.userData.leaves || 0) + f.length / 30; });
   // the brass keeps a live reflection, from a picture of this room
   const bm = new THREE.ShaderMaterial({ uniforms: { env: { value: en }, hallI: { value: new THREE.Matrix4() } },
