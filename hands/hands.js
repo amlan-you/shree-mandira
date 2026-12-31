@@ -1,7 +1,7 @@
 // Real hands for the darshan, a test on their own (31 Dec). The shape is the WebXR "generic hand" (MIT, Amazon/Meta), made finer,
 // with nails, creases, knuckles and an Indian skin painted for it. It bends with the 25 joints the headset tracks.
 import * as THREE from 'three';
-const here = new URL('./', import.meta.url).href, V = '?v=5';
+const here = new URL('./', import.meta.url).href, V = '?v=6';
 const TL = new THREE.TextureLoader(), tex = (n, srgb) => TL.loadAsync(here + n + V).then(t => { t.flipY = false; t.encoding = srgb ? THREE.sRGBEncoding : THREE.LinearEncoding; t.anisotropy = 8; return t; });
 const VERT = `attribute float wrist; varying vec2 vU; varying vec3 vP, vN; varying float vW; #include <skinning_pars_vertex>
   void main(){ #include <beginnormal_vertex>
@@ -24,7 +24,6 @@ const FRAG = `precision highp float; uniform sampler2D skin, nrm; uniform vec3 L
       float n1 = max(dot(N, l), 0.0) * smoothstep(0.02, 0.30, dot(N0, l)) * smoothstep(0.0, 0.35, dot(N0, E)); vec3 H = normalize(l + E); float f = 0.028 + 0.5 * pow(1.0 - max(dot(H, E), 0.0), 5.0), nh = max(dot(N, H), 0.0);
       c += I * n1 * f * (0.75 * spec(nh, nv, max(n1, 0.05), r) + 0.25 * spec(nh, nv, max(n1, 0.05), r * 0.62)) * 3.1416; }
     c = film(c); gl_FragColor = vec4(mix(1.055 * pow(c, vec3(.41666)) - .055, c * 12.92, vec3(lessThanEqual(c, vec3(.0031308)))), 1.0 - vW); if (vW > 0.99) discard; }`;
-const [aX, aW, aS, aD, aP, aE, aB] = Array.from({ length: 7 }, () => new THREE.Vector3()), aQ = new THREE.Quaternion(), aM = new THREE.Matrix4();
 export async function loadHands(kind = '') {   // '' his, '_w' hers
   const [J, B, skin, nrm] = await Promise.all([fetch(here + 'hand' + kind + '.json' + V).then(r => r.json()), fetch(here + 'hand' + kind + '.bin' + V).then(r => r.arrayBuffer()), tex('skin' + kind + '.webp', true), tex('skin_n' + kind + '.webp')]);
   const v = J.v, n = J.names.length; let o = 0; const f = k => { const a = new Float32Array(B, o, k); o += k * 4; return a; };
@@ -38,21 +37,12 @@ export async function loadHands(kind = '') {   // '' his, '_w' hers
     const S = new THREE.Matrix4().makeScale(1, 1, -1), Sx = new THREE.Matrix4().makeScale(-1, 1, 1);
     const rest = J.names.map((_, i) => { const m = new THREE.Matrix4().fromArray(BM, i * 16); return left ? S.clone().multiply(m).multiply(Sx) : m; });
     const bones = J.names.map((name, i) => { const b = new THREE.Bone(); b.name = name; b.matrixAutoUpdate = false; b.matrixWorld.copy(rest[i]); return b; });
-    const iW = J.names.indexOf('wrist'), iF = J.names.indexOf('forearm'), mesh = new THREE.SkinnedMesh(g, mat); mesh.frustumCulled = false; mesh.bind(new THREE.Skeleton(bones, rest.map(m => m.clone().invert())), new THREE.Matrix4()); mesh.visible = false; mesh.renderOrder = 5;
+    const mesh = new THREE.SkinnedMesh(g, mat); mesh.frustumCulled = false; mesh.bind(new THREE.Skeleton(bones, rest.map(m => m.clone().invert())), new THREE.Matrix4()); mesh.visible = false; mesh.renderOrder = 5;
     return { mesh, bones, rest, names: J.names, left, seen: 0,
-      // The headset tracks nothing past the wrist, so the forearm is worked out: a shoulder guessed from the head, an elbow that hangs down and a
-      // little outwards, and the arm turned from the hand towards it, never bent further than a wrist can
-      arm(hand, eye, dt) { const w = bones[iW].matrixWorld, f = bones[iF].matrixWorld; f.copy(w); if (!eye) return; const e = eye.matrixWorld.elements;
-        aX.set(-e[8], 0, -e[10]); if (aX.lengthSq() > 0.05) (this.fwd || (this.fwd = new THREE.Vector3())).copy(aX.normalize()); if (!this.fwd) return; const fw = this.fwd, sd = left ? -1 : 1;
-        aW.setFromMatrixPosition(w); aS.set(e[12] - fw.z * 0.17 * sd - fw.x * 0.04, e[13] - 0.24, e[14] + fw.x * 0.17 * sd - fw.z * 0.04);
-        const up = 0.29, lo = 0.26; aD.subVectors(aW, aS); let D = aD.length(); aD.divideScalar(D || 1); D = Math.min(Math.max(D, 0.08), (up + lo) * 0.985); const x = (D * D + up * up - lo * lo) / (2 * D), h = Math.sqrt(Math.max(0, up * up - x * x));
-        aP.set(-fw.z * 0.45 * sd - fw.x * 0.25, -1, fw.x * 0.45 * sd - fw.z * 0.25); aP.addScaledVector(aD, -aP.dot(aD)).normalize(); aE.copy(aS).addScaledVector(aD, x).addScaledVector(aP, h);   // the elbow
-        aE.sub(aW).normalize(); aB.setFromMatrixColumn(w, 2).normalize(); const ang = aB.angleTo(aE), lim = 1.1; aX.crossVectors(aB, aE); if (aX.lengthSq() < 1e-8) return; aQ.setFromAxisAngle(aX.normalize(), Math.min(ang, lim));
-        if (!this.q || dt > 0.3) this.q = aQ.clone(); else this.q.slerp(aQ, 1 - Math.exp(-dt * 14)); aM.makeRotationFromQuaternion(this.q); f.setPosition(0, 0, 0).premultiply(aM).setPosition(aW); },
       // the tracked joints, straight onto the bones; a hand the headset loses is hidden after a moment
-      follow(hand, now, eye) { let ok = !!hand && hand.visible, wr = ok && hand.joints.wrist; if (!wr || !wr.visible) ok = false;
+      follow(hand, now) { let ok = !!hand && hand.visible, wr = ok && hand.joints.wrist; if (!wr || !wr.visible) ok = false;
         if (ok) { const tip = hand.joints['middle-finger-tip'], d = tip ? tip.position.distanceTo(wr.position) : 0; ok = wr.position.lengthSq() > 1e-4 && d > 0.03 && d < 0.35; }
-        if (ok) { hand.updateWorldMatrix(true, false); for (const b of bones) { const j = hand.joints[b.name]; if (j && j.visible) b.matrixWorld.multiplyMatrices(hand.matrixWorld, j.matrix); } this.arm(hand, eye, now - (this.at || 0)); this.at = now; this.seen = now; }
+        if (ok) { hand.updateWorldMatrix(true, false); for (const b of bones) { const j = hand.joints[b.name]; if (j && j.visible) b.matrixWorld.multiplyMatrices(hand.matrixWorld, j.matrix); } this.seen = now; }
         mesh.visible = this.seen > 0 && now - this.seen < 0.18; return mesh.visible; } };
   };
   return { right: make(false), left: make(true), light, mat };
@@ -62,7 +52,7 @@ const CH = { thumb: ['thumb-metacarpal', 'thumb-phalanx-proximal', 'thumb-phalan
 export const POSES = { open: { thumb: [0, 0, 0], index: [0, 2, 2, 0], middle: [0, 2, 2, 0], ring: [0, 3, 3, 0], pinky: [0, 4, 4, 0] }, rest: { thumb: [6, 10, 12], index: [0, 16, 20, 10], middle: [0, 22, 26, 13], ring: [0, 27, 30, 15], pinky: [0, 30, 30, 15] },
   fist: { thumb: [16, 30, 48, 30], index: [0, 72, 92, 48], middle: [0, 78, 94, 50], ring: [2, 80, 92, 50], pinky: [4, 80, 88, 48] } };
 export function pose(H, p, root) {
-  const at = n => H.names.indexOf(n), w = H.rest[at('wrist')], inv = w.clone().invert(), out = {}, m = new THREE.Matrix4(), X = new THREE.Matrix4(); out.wrist = root.clone(); H.bones[at('wrist')].matrixWorld.copy(root); H.bones[at('forearm')].matrixWorld.copy(root);
+  const at = n => H.names.indexOf(n), w = H.rest[at('wrist')], inv = w.clone().invert(), out = {}, m = new THREE.Matrix4(), X = new THREE.Matrix4(); out.wrist = root.clone(); H.bones[at('wrist')].matrixWorld.copy(root);
   for (const f in CH) { let pr = 'wrist'; CH[f].forEach((n, k) => { m.copy(H.rest[at(pr)]).invert().multiply(H.rest[at(n)]); const a = (p[f][k] || 0) * Math.PI / 180; X.makeRotationX(-a); if (f === 'thumb' && k === 0 && p[f][3]) X.multiply(new THREE.Matrix4().makeRotationY((H.left ? -1 : 1) * p[f][3] * Math.PI / 180));
     out[n] = out[pr].clone().multiply(m).multiply(X); H.bones[at(n)].matrixWorld.copy(out[n]); pr = n; }); }
   H.mesh.visible = true;

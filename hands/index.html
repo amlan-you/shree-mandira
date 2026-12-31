@@ -23,7 +23,7 @@ button:focus-visible{outline:2px solid #ffb347;outline-offset:2px}
 <div id="bar" hidden><button data-k="m" aria-pressed="false">Man</button><button data-k="w" aria-pressed="true">Woman</button><i></i><button data-p="back" aria-pressed="true">Backs</button><button data-p="palm" aria-pressed="false">Palms</button><button data-p="fist" aria-pressed="false">Fist</button><button id="vr" hidden>See in VR</button></div>
 <script type="module">
 import * as THREE from 'three';
-import { loadHands, pose, mixPose, POSES } from './hands.js?v=5';
+import { loadHands, pose, mixPose, POSES } from './hands.js?v=6';
 const $ = s => document.querySelector(s), fail = e => { $('#msg').textContent = 'Could not load the hands. Please reload the page.'; console.error(e); };
 addEventListener('unhandledrejection', e => fail(e.reason));
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.NoToneMapping; renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); document.body.prepend(renderer.domElement);
