@@ -1,8 +1,8 @@
 // Walking up to the Kala Hata dwara and knocking: first-person walking on desktop and phone, and WebXR for a headset.
 // The visitor starts a few feet outside the front doors, facing them; a knock opens them onto the darshan.
 import * as THREE from 'three';
-import { loadHands } from '../hands/hands.js?v=5';
-import { audio } from './doors.js?v=16';
+import { loadHands } from '../hands/hands.js?v=6';
+import { audio } from './doors.js?v=17';
 
 export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 0, extraBoxes = [], outside = null, hint, onMode }) {
   const EYE = 1.6, R = 0.28, SPEED = 1.5;
@@ -114,7 +114,7 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
   function drawHands(dt) {
     const now = performance.now() / 1000, set = sets[kind] && sets[kind].h; for (const k in sets) if (sets[k].h && k !== kind) sets[k].h.left.mesh.visible = sets[k].h.right.mesh.visible = false;
     if (!set) return; const near = camera.near < 0.2; dolly.updateMatrixWorld(true); camera.getWorldPosition(head); lightHands(dt);   // in the flight the view starts half a metre out: hands would be cut open
-    for (const s of ['left', 'right']) { const st = ctrls.find(c => c.src && c.src.hand && c.src.handedness === s); const on = set[s].follow(near && st ? st.hand : null, now, camera); if (!near) set[s].mesh.visible = false; }
+    for (const s of ['left', 'right']) { const st = ctrls.find(c => c.src && c.src.hand && c.src.handedness === s); const on = set[s].follow(near && st ? st.hand : null, now); if (!near) set[s].mesh.visible = false; }
   }
   const nearDoor = p => {                                               // a closed door whose face is within 0.5 m of p
     for (const d of D.doors) {
