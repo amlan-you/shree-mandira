@@ -23,7 +23,7 @@ button:focus-visible{outline:2px solid #ffb347;outline-offset:2px}
 <div id="bar" hidden><button data-k="m" aria-pressed="false">Man</button><button data-k="w" aria-pressed="true">Woman</button><i></i><button data-p="back" aria-pressed="true">Backs</button><button data-p="palm" aria-pressed="false">Palms</button><button data-p="fist" aria-pressed="false">Fist</button><button id="vr" hidden>See in VR</button></div>
 <script type="module">
 import * as THREE from 'three';
-import { loadHands, pose, mixPose, POSES } from './hands.js?v=3';
+import { loadHands, pose, mixPose, POSES } from './hands.js?v=5';
 const $ = s => document.querySelector(s), fail = e => { $('#msg').textContent = 'Could not load the hands. Please reload the page.'; console.error(e); };
 addEventListener('unhandledrejection', e => fail(e.reason));
 const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.NoToneMapping; renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); document.body.prepend(renderer.domElement);
@@ -57,7 +57,7 @@ function place(h, sd, time) {   // wrist, in front of you: fingers up, backs or 
 let last = 0;
 function frame(ms) { const now = performance.now() / 1000, dt = Math.min(0.05, now - last); last = now;
   (renderer.xr.isPresenting ? renderer.xr.getCamera() : camera).getWorldPosition(cp); room.position.copy(cp);
-  if (renderer.xr.isPresenting) { scene.updateMatrixWorld(); let any = false; for (const s of ['left', 'right']) { const h = hands.find(h => h.userData.side === s); any = H[s].follow(h, now) || any; } note.visible = !any; }
+  if (renderer.xr.isPresenting) { scene.updateMatrixWorld(); let any = false; for (const s of ['left', 'right']) { const h = hands.find(h => h.userData.side === s); any = H[s].follow(h, now, renderer.xr.getCamera()) || any; } note.visible = !any; }
   else { const k = 1 - Math.exp(-dt * 6); turn += ((view === 'palm' ? 1 : 0) - turn) * k; fist += ((view === 'fist' ? 1 : 0) - fist) * k; place(H.right, 1, now - t0); place(H.left, -1, now - t0); }
   renderer.render(scene, camera); }
 $('#msg').remove(); $('#bar').hidden = false; renderer.setAnimationLoop(frame);
