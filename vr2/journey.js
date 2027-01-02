@@ -57,10 +57,10 @@ export function setupJourney({ renderer, scene, camera, route, hall, nav, doors,
   const title = t => { const k = t < 2.5 ? 0 : t < 3.5 ? smooth(t - 2.5) : t < 5.5 ? 1 : 1 - smooth(t - 5.5); css('jtitle', 'opacity', XR() ? 0 : k); card.visible = XR() && k > 0; card.material.opacity = k; };
   const hazeAt = (x, z) => { const hall = smooth((x - 17) / 4) + smooth((Math.abs(z) - 12) / 3), gate = smooth(Math.abs(x - 108.8) / 5); route.uni.haze.value = Math.min(1, x < 19 ? hall : 1) * (x > 100 && x < 116 ? gate : 1); };
 
-  function begin() { S.xy = undefined; route.uni.rs.value = 0.5 / 261; route.group.visible = true; S.k = keys(); S.phase = 'intro'; S.t0 = performance.now() / 1000; S.look.yaw = S.look.pitch = 0; S.jumped = false; stage(0); foveate(0.5); route.uni.haze.value = 1; nav.setRide(update); nav.hush(true); $('jstart').classList.add('gone'); show('jskip', true); show('jctl', true); }
+  function begin() { S.xy = undefined; route.uni.rs.value = 0.5 / 261; route.group.visible = true; S.k = keys(); S.phase = 'intro'; S.t0 = performance.now() / 1000; S.look.yaw = S.look.pitch = 0; S.jumped = false; stage(0); foveate(0.5); nav.sharp(false); route.uni.haze.value = 1; nav.setRide(update); nav.hush(true); $('jstart').classList.add('gone'); show('jskip', true); show('jctl', true); }
   function skip() { if (!['intro', 'fly', 'glide'].includes(S.phase)) return; S.phase = 'skipping'; S.t0 = performance.now() / 1000; show('jskip', false); }
   function free() { route.uni.rs.value = 260.5 / 261;
-    S.phase = 'free'; vu.uVig.value = 0; vu.uFade.value = 0; veil.visible = false; card.visible = false; show('jskip', false); stage(27); lens(0.05, 1500); foveate(0);   // sharp to the edges: the baked sanctum leaves the time for it
+    S.phase = 'free'; vu.uVig.value = 0; vu.uFade.value = 0; veil.visible = false; card.visible = false; show('jskip', false); stage(27); lens(0.05, 1500); foveate(0); nav.sharp(true);   // sharp to the edges: the baked sanctum leaves the time for it
     const p = walk.getPointAt(1); w.set(p.x, p.y + 1.6, p.z).applyMatrix4(toW); if (XR()) nav.dolly.position.y = 0; nav.setRide(null); nav.hush(false); nav.place(w, nav.startYaw); if (onFree) onFree(); }
   function restart() { for (const d of doors.doors) doors.close(d); css('jblack', 'opacity', XR() ? 0 : 1); vu.uFade.value = 1; begin(); }
 

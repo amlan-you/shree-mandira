@@ -2,7 +2,7 @@
 // The visitor starts a few feet outside the front doors, facing them; a knock opens them onto the darshan.
 import * as THREE from 'three';
 import { loadHands } from '../hands/hands.js?v=6';
-import { audio } from './doors.js?v=17';
+import { audio } from './doors.js?v=18';
 
 export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 0, extraBoxes = [], outside = null, hint, onMode }) {
   const EYE = 1.6, R = 0.28, SPEED = 1.5;
@@ -156,9 +156,20 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
     scene.add(camera); if (saved) { camera.position.copy(saved.p); camera.quaternion.copy(saved.q); }
     setMode(saved && saved.mode === 'walk' ? 'walk' : 'orbit');
   });
+  const vp = { on: false, out: 1 / 1.3, sharp: false }, flag = v => { try { if (v) localStorage.setItem('vp-fixed', '1'); return localStorage.getItem('vp-fixed') === '1'; } catch (e) { return false; } };
+  function sharpness(dt) {
+    if (!vp.on || !renderer.xr.isPresenting) return; const c = renderer.xr.getCamera().cameras[0], f = renderer.xr.getFrame && renderer.xr.getFrame(); if (!c || !f) return;
+    if (!vp.full) vp.full = c.viewport.z;
+    if (++vp.n === 60 && !vp.sharp && c.viewport.z > vp.full * 0.9) { flag(true); renderer.xr.setFoveation(1); }   // this browser will not shrink it: plain size from the next visit
+    if (vp.sharp && vp.n > 200) { vp.slow = vp.slow * 0.98 + (dt > 0.0175 ? 0.02 : 0); if (vp.slow > 0.45 && vp.top > vp.out) { vp.top = Math.max(vp.out, vp.top * 0.9); vp.slow = 0; vp.n = 100; } }   // falling behind: a little softer, never a stutter
+    const k = vp.sharp ? vp.top : vp.out, pose = f.getViewerPose(renderer.xr.getReferenceSpace()); if (pose) for (const v of pose.views) v.requestViewportScale(k); vp.k = k;
+  }
   async function enterVR() {
     audio();
     const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
+    // (1 Jan) sharper in front of the Lord: the headset's picture is made 1.3 times finer, and the flight and the walk use only their old share of it
+    vp.on = typeof XRView !== 'undefined' && 'requestViewportScale' in XRView.prototype && !flag(); vp.k = vp.out; vp.full = 0; vp.n = 0; vp.slow = 0; vp.top = 1;
+    renderer.xr.setFramebufferScaleFactor(vp.on ? 1 / vp.out : 1);
     renderer.xr.setSession(s);
   }
   const xrOK = (navigator.xr && navigator.xr.isSessionSupported) ? navigator.xr.isSessionSupported('immersive-vr').catch(() => false) : Promise.resolve(false);
@@ -166,6 +177,7 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
   // ---- every frame ----
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), head = new THREE.Vector3(), lp = new THREE.Vector3(), wq = new THREE.Quaternion();
   function update(dt) {
+    sharpness(dt);
     if (ride) { ride(dt); if (mode === 'vr') drawHands(dt); return; }
     if (mode === 'walk') {
       let mx = 0, mz = 0;
@@ -229,5 +241,5 @@ export function setupNav({ renderer, scene, camera, controls, room, D, floorY = 
   const phone = { setLook: q => { lookQ = q; }, pick, act: (hit, eye) => act(hit, eye), get gliding() { return !!glide; }, say };
   const setRide = f => { ride = f; }, hush = q => { quiet = q; if (q && hint) hint.style.display = 'none'; };
   const place = (p, y) => { pos.set(p.x, 0, p.z); yaw = y; pitch = 0; glide = null; if (mode === 'walk') { camera.fov = 62; camera.updateProjectionMatrix(); } say(matchMedia('(pointer:coarse)').matches ? 'Tap the doors to knock. Tap the floor to walk, drag to look.' : 'Click the doors to knock. Drag to look, W A S D to walk.'); };
-  return { setHands, set zone(f) { zone = f; }, ctrls, setRide, hush, place, dolly, update, setMode, setStart, get mode() { return mode; }, enterVR, xrOK, start, startYaw, phone };
+  return { sharp(v) { if (vp.sharp !== v) { vp.sharp = v; vp.n = 100; vp.slow = 0; } }, vp, setHands, set zone(f) { zone = f; }, ctrls, setRide, hush, place, dolly, update, setMode, setStart, get mode() { return mode; }, enterVR, xrOK, start, startYaw, phone };
 }
